@@ -70,3 +70,7 @@ docs/manual/diagrams/.chrome-profile/
 /backend/.a1runs/
 /.summarize_runs.py
 /.full_detail.py
+
+# State/lokalitas alat agen (jangan masuk repo publik)
+.omc/
+.claude/
