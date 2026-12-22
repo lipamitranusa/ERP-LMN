@@ -210,7 +210,7 @@ class BatchErpReportingIsolationTest extends TestCase
         $kas = Coa::create([
             'id' => (string) Str::uuid(),
             'lembaga_id' => $lembagaId,
-            'kode' => '1102',
+            'kode' => '111',
             'nama' => 'Bank '.$penanda,
             'jenis' => Coa::JENIS_AKTIVA_LANCAR,
             'kelompok' => Coa::KELOMPOK_DEBIT,
@@ -221,7 +221,7 @@ class BatchErpReportingIsolationTest extends TestCase
         $pendapatan = Coa::create([
             'id' => (string) Str::uuid(),
             'lembaga_id' => $lembagaId,
-            'kode' => '4101',
+            'kode' => '601',
             'nama' => 'Pendapatan '.$penanda,
             'jenis' => Coa::JENIS_PENDAPATAN,
             'kelompok' => Coa::KELOMPOK_KREDIT,

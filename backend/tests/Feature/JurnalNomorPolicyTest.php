@@ -43,8 +43,8 @@ class JurnalNomorPolicyTest extends TestCase
         ?string $coaKasId = null,
         ?string $coaPendapatanId = null,
     ): array {
-        $coaKasId ??= Coa::where('kode', '1101')->firstOrFail()->id;
-        $coaPendapatanId ??= Coa::where('kode', '4101')->firstOrFail()->id;
+        $coaKasId ??= Coa::where('kode', '112')->firstOrFail()->id;
+        $coaPendapatanId ??= Coa::where('kode', '601')->firstOrFail()->id;
 
         return $this->accounting()->createJurnal([
             'details' => [
@@ -342,8 +342,8 @@ class JurnalNomorPolicyTest extends TestCase
 
         $hasil = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris(Coa::where('kode', '1101')->firstOrFail()->id, 100_000, 0),
-                $this->detailBaris(Coa::where('kode', '4101')->firstOrFail()->id, 0, 100_000),
+                $this->detailBaris(Coa::where('kode', '112')->firstOrFail()->id, 100_000, 0),
+                $this->detailBaris(Coa::where('kode', '601')->firstOrFail()->id, 0, 100_000),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji lintas tenant',

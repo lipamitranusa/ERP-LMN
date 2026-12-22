@@ -96,7 +96,7 @@ class MasterAkuntansiService
                 ->where('nama', $row->nama)
                 ->first();
 
-            $newId = $existing->id ?? $this->deterministicId('kategori_jurnal', $targetId, $row->nama);
+            $newId = $existing->id ?? $this->idDeterministik('kategori_jurnal', $targetId, $row->nama);
 
             $payload = [
                 'nama' => $row->nama,
@@ -137,7 +137,7 @@ class MasterAkuntansiService
                 ->where('kode', $row->kode)
                 ->first();
 
-            $newId = $existing->id ?? $this->deterministicId('coa', $targetId, $row->kode);
+            $newId = $existing->id ?? $this->idDeterministik('coa', $targetId, $row->kode);
 
             $payload = [
                 'kode' => $row->kode,
@@ -171,7 +171,7 @@ class MasterAkuntansiService
      * UUID v5 deterministik dari (tabel, lemma, kode) — replikasi ulang
      * menghasilkan id yang sama sehingga tidak menghasilkan duplikat.
      */
-    private function deterministicId(string $table, string $lembagaId, string $key): string
+    public function idDeterministik(string $table, string $lembagaId, string $key): string
     {
         return Uuid::uuid5(
             self::UUID_NAMESPACE,

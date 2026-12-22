@@ -377,8 +377,8 @@ class TaxReconciliationTest extends TestCase
         $hutangB = HutangPajakService::idObyekPajak($entryB->id);
 
         // Jurnal di lemma A yang merujuk kewajiban milik lemma B.
-        $coaUtangA = DB::table('coa')->where('lembaga_id', $lembagaA->id)->where('kode', '2102')->value('id');
-        $coaBankA = DB::table('coa')->where('lembaga_id', $lembagaA->id)->where('kode', '1102')->value('id');
+        $coaUtangA = DB::table('coa')->where('lembaga_id', $lembagaA->id)->where('kode', '309')->value('id');
+        $coaBankA = DB::table('coa')->where('lembaga_id', $lembagaA->id)->where('kode', '111')->value('id');
 
         // Nominal jurnal sengaja berbeda dari nominal kewajiban tenant
         // lain, supaya kebocoran nominal bisa dibedakan dari nominal
@@ -428,8 +428,8 @@ class TaxReconciliationTest extends TestCase
         ?string $coaBankId = null,
     ): string {
         $lembagaId ??= (string) session('lembaga_id');
-        $coaUtangId ??= (string) DB::table('coa')->where('lembaga_id', $lembagaId)->where('kode', '2102')->value('id');
-        $coaBankId ??= (string) DB::table('coa')->where('lembaga_id', $lembagaId)->where('kode', '1102')->value('id');
+        $coaUtangId ??= (string) DB::table('coa')->where('lembaga_id', $lembagaId)->where('kode', '309')->value('id');
+        $coaBankId ??= (string) DB::table('coa')->where('lembaga_id', $lembagaId)->where('kode', '111')->value('id');
 
         $jurnalId = (string) Str::uuid();
 

@@ -252,7 +252,7 @@ try {
             $nominal = (string) ($payload['nominal'] ?? '1000000.00');
             $coaPiutang = Coa::withoutGlobalScope('lembaga')
                 ->where('lembaga_id', $lembagaId)
-                ->where('kode', '1105')
+                ->where('kode', '113')
                 ->firstOrFail();
             $coaKewajiban = Coa::withoutGlobalScope('lembaga')
                 ->where('lembaga_id', $lembagaId)

@@ -201,8 +201,8 @@ class JurnalSeqAuditTest extends TestCase
     {
         $hasil = $this->accounting()->createJurnal([
             'details' => [
-                ['coa_id' => Coa::where('kode', '1101')->firstOrFail()->id, 'debit' => 1000, 'kredit' => 0, 'keterangan' => 'Kas'],
-                ['coa_id' => Coa::where('kode', '4101')->firstOrFail()->id, 'debit' => 0, 'kredit' => 1000, 'keterangan' => 'Pendapatan'],
+                ['coa_id' => Coa::where('kode', '112')->firstOrFail()->id, 'debit' => 1000, 'kredit' => 0, 'keterangan' => 'Kas'],
+                ['coa_id' => Coa::where('kode', '601')->firstOrFail()->id, 'debit' => 0, 'kredit' => 1000, 'keterangan' => 'Pendapatan'],
             ],
             'tanggal' => '2026-03-10',
             'keterangan' => 'Uji penerbitan lalu hapus',

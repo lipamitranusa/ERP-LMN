@@ -50,8 +50,8 @@ function siapkanTenant(string $nama): array
 
     session(['lembaga_id' => $lembaga->id]);
 
-    foreach ([['1101', 'Kas Tunai', Coa::JENIS_AKTIVA_LANCAR, Coa::KELOMPOK_DEBIT],
-        ['4101', 'Pendapatan Uji', Coa::JENIS_PENDAPATAN, Coa::KELOMPOK_KREDIT]] as [$kode, $namaCoa, $jenis, $kelompok]) {
+    foreach ([['112', 'Kas Tunai', Coa::JENIS_AKTIVA_LANCAR, Coa::KELOMPOK_DEBIT],
+        ['601', 'Pendapatan Uji', Coa::JENIS_PENDAPATAN, Coa::KELOMPOK_KREDIT]] as [$kode, $namaCoa, $jenis, $kelompok]) {
         Coa::create([
             'id' => (string) Str::uuid(),
             'kode' => $kode,

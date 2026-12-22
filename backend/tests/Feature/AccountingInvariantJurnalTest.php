@@ -46,8 +46,8 @@ class AccountingInvariantJurnalTest extends TestCase
 
         $result = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 100_000, 0),
-                $this->detailBaris($this->coa('1105')->id, 0, 200_000),
+                $this->detailBaris($this->coa('112')->id, 100_000, 0),
+                $this->detailBaris($this->coa('113')->id, 0, 200_000),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji TC-ACC-010 — tidak seimbang',
@@ -67,7 +67,7 @@ class AccountingInvariantJurnalTest extends TestCase
 
         $result = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 100_000, 100_000),
+                $this->detailBaris($this->coa('112')->id, 100_000, 100_000),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji TC-ACC-011 — satu baris',
@@ -86,8 +86,8 @@ class AccountingInvariantJurnalTest extends TestCase
 
         $result = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 0, 0),
-                $this->detailBaris($this->coa('1105')->id, 0, 0),
+                $this->detailBaris($this->coa('112')->id, 0, 0),
+                $this->detailBaris($this->coa('113')->id, 0, 0),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji TC-ACC-012 — total nol',
@@ -108,9 +108,9 @@ class AccountingInvariantJurnalTest extends TestCase
 
         $result = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 1_000_000, 0),
-                $this->detailBaris($this->coa('1105')->id, 500_000, 0),
-                $this->detailBaris($this->coa('4101')->id, 0, 1_500_000),
+                $this->detailBaris($this->coa('112')->id, 1_000_000, 0),
+                $this->detailBaris($this->coa('113')->id, 500_000, 0),
+                $this->detailBaris($this->coa('601')->id, 0, 1_500_000),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji TC-ACC-013',
@@ -146,10 +146,10 @@ class AccountingInvariantJurnalTest extends TestCase
         // ini tidak boleh hilang diam-diam — jurnal ditolak.
         $result = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 333.335, 0),
-                $this->detailBaris($this->coa('1105')->id, 333.335, 0),
-                $this->detailBaris($this->coa('5101')->id, 333.33, 0),
-                $this->detailBaris($this->coa('4101')->id, 0, 1000.00),
+                $this->detailBaris($this->coa('112')->id, 333.335, 0),
+                $this->detailBaris($this->coa('113')->id, 333.335, 0),
+                $this->detailBaris($this->coa('702')->id, 333.33, 0),
+                $this->detailBaris($this->coa('601')->id, 0, 1000.00),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji TC-ACC-014 — pembulatan',
@@ -172,10 +172,10 @@ class AccountingInvariantJurnalTest extends TestCase
         // Tiga baris 2 desimal yang persis berjumlah 1.000,00.
         $result = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 333.33, 0),
-                $this->detailBaris($this->coa('1105')->id, 333.33, 0),
-                $this->detailBaris($this->coa('5101')->id, 333.34, 0),
-                $this->detailBaris($this->coa('4101')->id, 0, 1000.00),
+                $this->detailBaris($this->coa('112')->id, 333.33, 0),
+                $this->detailBaris($this->coa('113')->id, 333.33, 0),
+                $this->detailBaris($this->coa('702')->id, 333.34, 0),
+                $this->detailBaris($this->coa('601')->id, 0, 1000.00),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji TC-ACC-014 — header = jumlah detail',
@@ -210,8 +210,8 @@ class AccountingInvariantJurnalTest extends TestCase
         // (bukan membulatkan) sehingga kedua sisi dianggap sama.
         $result = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 100.005, 0),
-                $this->detailBaris($this->coa('1105')->id, 0, 100.004),
+                $this->detailBaris($this->coa('112')->id, 100.005, 0),
+                $this->detailBaris($this->coa('113')->id, 0, 100.004),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji TC-ACC-014 — selisih pembulatan',
@@ -234,8 +234,8 @@ class AccountingInvariantJurnalTest extends TestCase
 
         $result = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 100_000, 100_000),
-                $this->detailBaris($this->coa('1105')->id, 0, 0),
+                $this->detailBaris($this->coa('112')->id, 100_000, 100_000),
+                $this->detailBaris($this->coa('113')->id, 0, 0),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji TC-ACC-015 — baris ganda',
@@ -255,7 +255,7 @@ class AccountingInvariantJurnalTest extends TestCase
     {
         $lembagaA = $this->makeLembaga('Lembaga A');
         $this->makeStandardCoa();
-        $coaA = $this->coa('1101');
+        $coaA = $this->coa('112');
 
         $lembagaB = Lembaga::create([
             'id' => (string) Str::uuid(),
@@ -263,7 +263,7 @@ class AccountingInvariantJurnalTest extends TestCase
         ]);
         $coaB = Coa::create([
             'id' => (string) Str::uuid(),
-            'kode' => '1101',
+            'kode' => '112',
             'nama' => 'Kas Tunai B',
             'jenis' => Coa::JENIS_AKTIVA_LANCAR,
             'kelompok' => Coa::KELOMPOK_DEBIT,
@@ -300,7 +300,7 @@ class AccountingInvariantJurnalTest extends TestCase
         ]);
         $coaB = Coa::create([
             'id' => (string) Str::uuid(),
-            'kode' => '1101',
+            'kode' => '112',
             'nama' => 'Kas Tunai B',
             'jenis' => Coa::JENIS_AKTIVA_LANCAR,
             'kelompok' => Coa::KELOMPOK_DEBIT,
@@ -343,8 +343,8 @@ class AccountingInvariantJurnalTest extends TestCase
         try {
             $this->accounting()->createJurnal([
                 'details' => [
-                    $this->detailBaris($this->coa('1101')->id, 100_000, 0),
-                    $this->detailBaris($this->coa('1105')->id, 0, 100_000),
+                    $this->detailBaris($this->coa('112')->id, 100_000, 0),
+                    $this->detailBaris($this->coa('113')->id, 0, 100_000),
                 ],
                 'tanggal' => self::TANGGAL,
                 'keterangan' => 'Uji TC-ACC-020 — atomic',
@@ -376,8 +376,8 @@ class AccountingInvariantJurnalTest extends TestCase
         for ($i = 0; $i < 3; $i++) {
             $result = $this->accounting()->createJurnal([
                 'details' => [
-                    $this->detailBaris($this->coa('1101')->id, 100_000, 0),
-                    $this->detailBaris($this->coa('4101')->id, 0, 100_000),
+                    $this->detailBaris($this->coa('112')->id, 100_000, 0),
+                    $this->detailBaris($this->coa('601')->id, 0, 100_000),
                 ],
                 'tanggal' => self::TANGGAL,
                 'keterangan' => 'Uji TC-ACC-027 '.$i,
@@ -409,8 +409,8 @@ class AccountingInvariantJurnalTest extends TestCase
         $buat = function (string $keterangan) {
             $result = $this->accounting()->createJurnal([
                 'details' => [
-                    $this->detailBaris($this->coa('1101')->id, 100_000, 0),
-                    $this->detailBaris($this->coa('4101')->id, 0, 100_000),
+                    $this->detailBaris($this->coa('112')->id, 100_000, 0),
+                    $this->detailBaris($this->coa('601')->id, 0, 100_000),
                 ],
                 'tanggal' => self::TANGGAL,
                 'keterangan' => $keterangan,
@@ -450,8 +450,8 @@ class AccountingInvariantJurnalTest extends TestCase
 
         $hasilA = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 100_000, 0),
-                $this->detailBaris($this->coa('4101')->id, 0, 100_000),
+                $this->detailBaris($this->coa('112')->id, 100_000, 0),
+                $this->detailBaris($this->coa('601')->id, 0, 100_000),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji TC-ACC-028 — lembaga A',
@@ -468,7 +468,7 @@ class AccountingInvariantJurnalTest extends TestCase
 
         $kasB = Coa::create([
             'id' => (string) Str::uuid(),
-            'kode' => '1101',
+            'kode' => '112',
             'nama' => 'Kas Tunai B',
             'jenis' => Coa::JENIS_AKTIVA_LANCAR,
             'kelompok' => Coa::KELOMPOK_DEBIT,
@@ -478,7 +478,7 @@ class AccountingInvariantJurnalTest extends TestCase
         ]);
         $pendapatanB = Coa::create([
             'id' => (string) Str::uuid(),
-            'kode' => '4101',
+            'kode' => '601',
             'nama' => 'Pendapatan B',
             'jenis' => Coa::JENIS_PENDAPATAN,
             'kelompok' => Coa::KELOMPOK_KREDIT,
@@ -534,10 +534,10 @@ class AccountingInvariantJurnalTest extends TestCase
         // jumlah detail = 666,68 / 666,68 (berbeda 0,01).
         $result = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 333.335, 0),
-                $this->detailBaris($this->coa('1105')->id, 333.335, 0),
-                $this->detailBaris($this->coa('4101')->id, 0, 333.335),
-                $this->detailBaris($this->coa('5101')->id, 0, 333.335),
+                $this->detailBaris($this->coa('112')->id, 333.335, 0),
+                $this->detailBaris($this->coa('113')->id, 333.335, 0),
+                $this->detailBaris($this->coa('601')->id, 0, 333.335),
+                $this->detailBaris($this->coa('702')->id, 0, 333.335),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji TC-ACC-117',
@@ -579,7 +579,7 @@ class AccountingInvariantJurnalTest extends TestCase
             [
                 'id' => (string) Str::uuid(),
                 'jurnal_umum_id' => $jurnalId,
-                'coa_id' => $this->coa('1101')->id,
+                'coa_id' => $this->coa('112')->id,
                 'debit' => 1000.00,
                 'kredit' => 0,
                 'keterangan' => null,
@@ -589,7 +589,7 @@ class AccountingInvariantJurnalTest extends TestCase
             [
                 'id' => (string) Str::uuid(),
                 'jurnal_umum_id' => $jurnalId,
-                'coa_id' => $this->coa('4101')->id,
+                'coa_id' => $this->coa('601')->id,
                 'debit' => 0,
                 'kredit' => 900.00,
                 'keterangan' => null,

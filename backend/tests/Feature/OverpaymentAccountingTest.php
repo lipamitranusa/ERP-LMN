@@ -116,7 +116,7 @@ class OverpaymentAccountingTest extends TestCase
 
         $this->assertSame(
             '6000000.00',
-            (string) $detailSettlement[$this->coaAktif('1102')->id]->debit,
+            (string) $detailSettlement[$this->coaAktif('111')->id]->debit,
             'Kas masuk harus dicatat utuh sebesar yang diterima.'
         );
 
@@ -132,7 +132,7 @@ class OverpaymentAccountingTest extends TestCase
 
         $this->assertSame(
             '1000000.00',
-            (string) $detail[$this->coaAktif('1105')->id]->debit,
+            (string) $detail[$this->coaAktif('113')->id]->debit,
             'Piutang usaha harus didebit sebesar kelebihan bayar.'
         );
         $this->assertSame(
@@ -164,7 +164,7 @@ class OverpaymentAccountingTest extends TestCase
 
         $this->assertSame(
             '0.00',
-            $this->glNettoCoa($this->coaAktif('1105')->id),
+            $this->glNettoCoa($this->coaAktif('113')->id),
             'Saldo akun piutang usaha tenant harus nol.'
         );
     }
@@ -205,7 +205,7 @@ class OverpaymentAccountingTest extends TestCase
         // pendapatan ber saldo normal kredit, jadi netonya negatif.
         $this->assertSame(
             '-5000000.00',
-            $this->glNettoCoa($this->coaAktif('4101')->id),
+            $this->glNettoCoa($this->coaAktif('601')->id),
             'Kelebihan bayar tidak boleh menambah pendapatan.'
         );
     }

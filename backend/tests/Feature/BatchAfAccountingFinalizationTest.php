@@ -65,10 +65,10 @@ class BatchAfAccountingFinalizationTest extends TestCase
     {
         $this->makeLembaga('Lembaga AF Reopen');
         $this->makeStandardCoa();
-        $this->makeCoa('3102', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('501', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
 
-        $this->buatJurnal('2025-11-10', [['1101', 6_000_000, 0], ['4101', 0, 6_000_000]]);
-        $this->buatJurnal('2025-11-12', [['5101', 4_000_000, 0], ['1101', 0, 4_000_000]]);
+        $this->buatJurnal('2025-11-10', [['112', 6_000_000, 0], ['601', 0, 6_000_000]]);
+        $this->buatJurnal('2025-11-12', [['702', 4_000_000, 0], ['112', 0, 4_000_000]]);
 
         $tutupNovember = app(PeriodeTutupService::class)->tutup(self::TAHUN, 11, self::AKTOR, 'Tutup bulanan November.');
         $this->assertTrue($tutupNovember['success'], (string) ($tutupNovember['error'] ?? ''));
@@ -79,7 +79,7 @@ class BatchAfAccountingFinalizationTest extends TestCase
             'periode_akhir' => '2025-12-31',
             'tanggal' => '2025-12-31',
             'userId' => self::AKTOR,
-            'pemetaan_ekuitas' => [$this->coa('3102')->id => 2_000_000],
+            'pemetaan_ekuitas' => [$this->coa('501')->id => 2_000_000],
         ]);
 
         $this->assertTrue($tutupTahun['success'], json_encode($tutupTahun['blocker'] ?? [], JSON_UNESCAPED_UNICODE));
@@ -125,10 +125,10 @@ class BatchAfAccountingFinalizationTest extends TestCase
     {
         $this->makeLembaga('Lembaga AF Posting Finale');
         $this->makeStandardCoa();
-        $this->makeCoa('3102', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('501', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
 
-        $this->buatJurnal('2025-11-10', [['1101', 6_000_000, 0], ['4101', 0, 6_000_000]]);
-        $this->buatJurnal('2025-11-12', [['5101', 4_000_000, 0], ['1101', 0, 4_000_000]]);
+        $this->buatJurnal('2025-11-10', [['112', 6_000_000, 0], ['601', 0, 6_000_000]]);
+        $this->buatJurnal('2025-11-12', [['702', 4_000_000, 0], ['112', 0, 4_000_000]]);
 
         $tutupNovember = app(PeriodeTutupService::class)->tutup(self::TAHUN, 11, self::AKTOR, 'Tutup bulanan November.');
         $this->assertTrue($tutupNovember['success'], (string) ($tutupNovember['error'] ?? ''));
@@ -139,7 +139,7 @@ class BatchAfAccountingFinalizationTest extends TestCase
             'periode_akhir' => '2025-12-31',
             'tanggal' => '2025-12-31',
             'userId' => self::AKTOR,
-            'pemetaan_ekuitas' => [$this->coa('3102')->id => 2_000_000],
+            'pemetaan_ekuitas' => [$this->coa('501')->id => 2_000_000],
         ]);
 
         $this->assertTrue($tutupTahun['success'], json_encode($tutupTahun['blocker'] ?? [], JSON_UNESCAPED_UNICODE));
@@ -148,8 +148,8 @@ class BatchAfAccountingFinalizationTest extends TestCase
         // ditutup tahunan, jadi jurnal tanggal itu tidak boleh masuk.
         $hasil = app(AccountingService::class)->createJurnal([
             'details' => [
-                ['coa_id' => $this->coa('1101')->id, 'debit' => 1_000_000, 'kredit' => 0, 'keterangan' => 'Uji AF'],
-                ['coa_id' => $this->coa('4101')->id, 'debit' => 0, 'kredit' => 1_000_000, 'keterangan' => 'Uji AF'],
+                ['coa_id' => $this->coa('112')->id, 'debit' => 1_000_000, 'kredit' => 0, 'keterangan' => 'Uji AF'],
+                ['coa_id' => $this->coa('601')->id, 'debit' => 0, 'kredit' => 1_000_000, 'keterangan' => 'Uji AF'],
             ],
             'tanggal' => '2025-06-15',
             'keterangan' => 'Jurnal mundur ke tahun buku tertutup',
@@ -169,8 +169,8 @@ class BatchAfAccountingFinalizationTest extends TestCase
         $this->makeLembaga('Lembaga AF COA');
         $this->makeStandardCoa();
 
-        $kas = $this->coa('1101');
-        $this->buatJurnal('2026-03-10', [['1101', 1_000_000, 0], ['4101', 0, 1_000_000]]);
+        $kas = $this->coa('112');
+        $this->buatJurnal('2026-03-10', [['112', 1_000_000, 0], ['601', 0, 1_000_000]]);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('sudah dipakai di jurnal umum');
@@ -186,8 +186,8 @@ class BatchAfAccountingFinalizationTest extends TestCase
         $this->makeLembaga('Lembaga AF COA Kode');
         $this->makeStandardCoa();
 
-        $kas = $this->coa('1101');
-        $this->buatJurnal('2026-03-10', [['1101', 1_000_000, 0], ['4101', 0, 1_000_000]]);
+        $kas = $this->coa('112');
+        $this->buatJurnal('2026-03-10', [['112', 1_000_000, 0], ['601', 0, 1_000_000]]);
 
         $this->expectException(RuntimeException::class);
 
@@ -199,7 +199,7 @@ class BatchAfAccountingFinalizationTest extends TestCase
         $this->makeLembaga('Lembaga AF COA Kosong');
         $this->makeStandardCoa();
 
-        $kas = $this->coa('1105');
+        $kas = $this->coa('113');
 
         $hasil = app(AccountingService::class)->updateCoa($kas->id, [
             'nama' => 'Piutang Usaha (dikelompokkan ulang)',
@@ -401,13 +401,13 @@ class BatchAfAccountingFinalizationTest extends TestCase
     {
         $this->makeLembaga('Lembaga AF Ganda');
         $this->makeStandardCoa();
-        $labaDitahan = $this->makeCoa('3102', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
+        $labaDitahan = $this->makeCoa('501', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
 
-        $this->buatJurnal('2025-11-10', [['1101', 6_000_000, 0], ['4101', 0, 6_000_000]]);
-        $this->buatJurnal('2025-11-12', [['5101', 4_000_000, 0], ['1101', 0, 4_000_000]]);
+        $this->buatJurnal('2025-11-10', [['112', 6_000_000, 0], ['601', 0, 6_000_000]]);
+        $this->buatJurnal('2025-11-12', [['702', 4_000_000, 0], ['112', 0, 4_000_000]]);
 
         // Hasil tahun sudah dipindahkan manual ke akun modal.
-        $this->buatJurnal('2025-11-20', [['1101', 2_000_000, 0], ['3102', 0, 2_000_000]]);
+        $this->buatJurnal('2025-11-20', [['112', 2_000_000, 0], ['501', 0, 2_000_000]]);
 
         $pratinjau = app(PenutupanTahunService::class)->pratinjau([
             'tahun' => self::TAHUN,
@@ -428,10 +428,10 @@ class BatchAfAccountingFinalizationTest extends TestCase
     {
         $this->makeLembaga('Lembaga AF Ganda Bersih');
         $this->makeStandardCoa();
-        $labaDitahan = $this->makeCoa('3102', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
+        $labaDitahan = $this->makeCoa('501', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
 
-        $this->buatJurnal('2025-11-10', [['1101', 6_000_000, 0], ['4101', 0, 6_000_000]]);
-        $this->buatJurnal('2025-11-12', [['5101', 4_000_000, 0], ['1101', 0, 4_000_000]]);
+        $this->buatJurnal('2025-11-10', [['112', 6_000_000, 0], ['601', 0, 6_000_000]]);
+        $this->buatJurnal('2025-11-12', [['702', 4_000_000, 0], ['112', 0, 4_000_000]]);
 
         $pratinjau = app(PenutupanTahunService::class)->pratinjau([
             'tahun' => self::TAHUN,

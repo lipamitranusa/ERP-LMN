@@ -61,7 +61,7 @@ class TaxRemittanceIntegrityTest extends TestCase
         try {
             app(SettlementJournalService::class)->recordApPajakSettlement(
                 $hutang,
-                $this->coa('1102')->id,
+                $this->coa('111')->id,
                 self::USER_ID,
             );
         } catch (\Throwable $e) {
@@ -101,7 +101,7 @@ class TaxRemittanceIntegrityTest extends TestCase
 
         $hasilSetor = app(SettlementJournalService::class)->recordApPajakBankKeluar(
             $hutang->fresh(),
-            $this->coa('1102')->id,
+            $this->coa('111')->id,
             self::USER_ID,
         );
 
@@ -134,11 +134,11 @@ class TaxRemittanceIntegrityTest extends TestCase
         $hasil = app(HutangPajakService::class)->markAsPaid($hutang->id, self::USER_ID);
         $this->assertTrue($hasil['success'], $hasil['error'] ?? 'markAsPaid gagal');
 
-        $sebelum = $this->glSaldoNormal($this->coa('2102')->id);
+        $sebelum = $this->glSaldoNormal($this->coa('309')->id);
 
         $hasilSetor = app(SettlementJournalService::class)->recordApPajakBankKeluar(
             $hutang->fresh(),
-            $this->coa('1102')->id,
+            $this->coa('111')->id,
             self::USER_ID,
         );
 
@@ -156,16 +156,16 @@ class TaxRemittanceIntegrityTest extends TestCase
 
         $this->assertSame(
             '50000.00',
-            (string) $detail[$this->coa('2102')->id]->debit,
+            (string) $detail[$this->coa('309')->id]->debit,
             'Utang PPh 21 harus didebit sebesar nominal setor.'
         );
         $this->assertSame(
             '50000.00',
-            (string) $detail[$this->coa('1102')->id]->kredit,
+            (string) $detail[$this->coa('111')->id]->kredit,
             'Kas/Bank harus dikredit sebesar nominal setor.'
         );
 
-        $sesudah = $this->glSaldoNormal($this->coa('2102')->id);
+        $sesudah = $this->glSaldoNormal($this->coa('309')->id);
 
         $this->assertEqualsWithDelta(
             0.0,
@@ -194,8 +194,8 @@ class TaxRemittanceIntegrityTest extends TestCase
 
         $service = app(SettlementJournalService::class);
 
-        $pertama = $service->recordApPajakBankKeluar($hutang->fresh(), $this->coa('1102')->id, self::USER_ID);
-        $kedua = $service->recordApPajakBankKeluar($hutang->fresh(), $this->coa('1102')->id, self::USER_ID);
+        $pertama = $service->recordApPajakBankKeluar($hutang->fresh(), $this->coa('111')->id, self::USER_ID);
+        $kedua = $service->recordApPajakBankKeluar($hutang->fresh(), $this->coa('111')->id, self::USER_ID);
 
         $this->assertCount(1, $pertama['created']);
         $this->assertCount(0, $kedua['created'], 'Setor kedua tidak boleh membuat jurnal baru.');

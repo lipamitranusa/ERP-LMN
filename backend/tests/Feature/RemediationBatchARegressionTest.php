@@ -99,7 +99,7 @@ class RemediationBatchARegressionTest extends TestCase
         $lembagaB = Lembaga::create(['id' => (string) Str::uuid(), 'nama' => 'Lembaga B']);
         $coaB = Coa::create([
             'id' => (string) Str::uuid(),
-            'kode' => '1101',
+            'kode' => '112',
             'nama' => 'Kas Tunai B',
             'jenis' => Coa::JENIS_AKTIVA_LANCAR,
             'kelompok' => Coa::KELOMPOK_DEBIT,
@@ -110,7 +110,7 @@ class RemediationBatchARegressionTest extends TestCase
 
         $hasil = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 100_000, 0),
+                $this->detailBaris($this->coa('112')->id, 100_000, 0),
                 $this->detailBaris($coaB->id, 0, 100_000),
             ],
             'tanggal' => self::TANGGAL,
@@ -131,8 +131,8 @@ class RemediationBatchARegressionTest extends TestCase
 
         $hasil = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 100_000, 0),
-                $this->detailBaris($this->coa('4101')->id, 0, 100_000),
+                $this->detailBaris($this->coa('112')->id, 100_000, 0),
+                $this->detailBaris($this->coa('601')->id, 0, 100_000),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji ACC-01 — tanpa konteks lemma',
@@ -152,7 +152,7 @@ class RemediationBatchARegressionTest extends TestCase
         $lembagaB = Lembaga::create(['id' => (string) Str::uuid(), 'nama' => 'Lembaga B']);
         $kasB = Coa::create([
             'id' => (string) Str::uuid(),
-            'kode' => '1101',
+            'kode' => '112',
             'nama' => 'Kas Tunai B',
             'jenis' => Coa::JENIS_AKTIVA_LANCAR,
             'kelompok' => Coa::KELOMPOK_DEBIT,
@@ -165,7 +165,7 @@ class RemediationBatchARegressionTest extends TestCase
             'jenis' => 'bkm',
             'tanggal' => self::TANGGAL,
             'akun_kas_bank' => $kasB->id,
-            'akun_counterpart' => $this->coa('4101')->id,
+            'akun_counterpart' => $this->coa('601')->id,
             'nominal' => 100_000,
             'keterangan' => 'Uji ACC-01 — jalur auto',
             'userId' => self::USER_ID,
@@ -187,20 +187,20 @@ class RemediationBatchARegressionTest extends TestCase
         $jurnals = [];
 
         $jurnals[] = $this->buatJurnal([
-            [$this->coa('1101')->id, 1_000_000, 0],
-            [$this->coa('4101')->id, 0, 1_000_000],
+            [$this->coa('112')->id, 1_000_000, 0],
+            [$this->coa('601')->id, 0, 1_000_000],
         ]);
 
         $jurnals[] = $this->buatJurnal([
-            [$this->coa('1101')->id, 333_333.33, 0],
-            [$this->coa('1105')->id, 333_333.33, 0],
-            [$this->coa('5101')->id, 333_333.34, 0],
-            [$this->coa('4101')->id, 0, 1_000_000],
+            [$this->coa('112')->id, 333_333.33, 0],
+            [$this->coa('113')->id, 333_333.33, 0],
+            [$this->coa('702')->id, 333_333.34, 0],
+            [$this->coa('601')->id, 0, 1_000_000],
         ]);
 
         $jurnals[] = $this->buatJurnal([
-            [$this->coa('1102')->id, 100, 0],
-            [$this->coa('1101')->id, 0, 100],
+            [$this->coa('111')->id, 100, 0],
+            [$this->coa('112')->id, 0, 100],
         ]);
 
         foreach ($jurnals as $jurnal) {
@@ -250,7 +250,7 @@ class RemediationBatchARegressionTest extends TestCase
             [
                 'id' => (string) Str::uuid(),
                 'jurnal_umum_id' => $jurnalId,
-                'coa_id' => $this->coa('1101')->id,
+                'coa_id' => $this->coa('112')->id,
                 'debit' => 1000.00,
                 'kredit' => 0,
                 'keterangan' => null,
@@ -260,7 +260,7 @@ class RemediationBatchARegressionTest extends TestCase
             [
                 'id' => (string) Str::uuid(),
                 'jurnal_umum_id' => $jurnalId,
-                'coa_id' => $this->coa('4101')->id,
+                'coa_id' => $this->coa('601')->id,
                 'debit' => 0,
                 'kredit' => 900.00,
                 'keterangan' => null,
@@ -285,9 +285,9 @@ class RemediationBatchARegressionTest extends TestCase
 
         $hasil = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 100_000, 0),
-                $this->detailBaris($this->coa('4101')->id, 0, 100_000),
-                $this->detailBaris($this->coa('5101')->id, 0, 0),
+                $this->detailBaris($this->coa('112')->id, 100_000, 0),
+                $this->detailBaris($this->coa('601')->id, 0, 100_000),
+                $this->detailBaris($this->coa('702')->id, 0, 0),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji ACC-26 — baris nol',
@@ -305,8 +305,8 @@ class RemediationBatchARegressionTest extends TestCase
 
         $hasil = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, 100_000, 100_000),
-                $this->detailBaris($this->coa('4101')->id, 0, 100_000),
+                $this->detailBaris($this->coa('112')->id, 100_000, 100_000),
+                $this->detailBaris($this->coa('601')->id, 0, 100_000),
             ],
             'tanggal' => self::TANGGAL,
             'keterangan' => 'Uji ACC-26 — baris ganda',
@@ -350,7 +350,7 @@ class RemediationBatchARegressionTest extends TestCase
         );
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('1105')->id),
+            $this->glNetto($this->coa('113')->id),
             0.01,
             'Saldo GL piutang usaha harus nol setelah invoice lunas.'
         );
@@ -367,15 +367,15 @@ class RemediationBatchARegressionTest extends TestCase
         $this->makeStandardCoa();
 
         $this->buatJurnal([
-            [$this->coa('1101')->id, 2_925_000, 0],
-            [$this->coa('4101')->id, 0, 2_925_000],
+            [$this->coa('112')->id, 2_925_000, 0],
+            [$this->coa('601')->id, 0, 2_925_000],
         ]);
 
         $daftar = collect($this->accounting()->bukuBesar([
-            'coa_id' => $this->coa('4101')->id,
+            'coa_id' => $this->coa('601')->id,
             'tahun' => 2026,
             'bulan' => 3,
-        ]))->firstWhere('id', $this->coa('4101')->id);
+        ]))->firstWhere('id', $this->coa('601')->id);
 
         $this->assertNotNull($daftar);
         $this->assertGreaterThanOrEqual(0, (float) $daftar['saldo_akhir']);
@@ -388,13 +388,13 @@ class RemediationBatchARegressionTest extends TestCase
         $this->makeStandardCoa();
 
         $this->buatJurnal([
-            [$this->coa('1101')->id, 2_925_000, 0],
-            [$this->coa('4101')->id, 0, 2_925_000],
+            [$this->coa('112')->id, 2_925_000, 0],
+            [$this->coa('601')->id, 0, 2_925_000],
         ]);
 
         $filters = ['tahun' => 2026, 'bulan' => 3];
 
-        foreach (['1101', '4101'] as $kode) {
+        foreach (['112', '601'] as $kode) {
             $coa = $this->coa($kode);
 
             $daftar = collect($this->accounting()->bukuBesar($filters + ['coa_id' => $coa->id]))
@@ -417,18 +417,18 @@ class RemediationBatchARegressionTest extends TestCase
 
         // Akun kas (debit-normal) berakhir dengan saldo kredit.
         $this->buatJurnal([
-            [$this->coa('4101')->id, 1_000_000, 0],
-            [$this->coa('1101')->id, 0, 1_000_000],
+            [$this->coa('601')->id, 1_000_000, 0],
+            [$this->coa('112')->id, 0, 1_000_000],
         ]);
 
         $filters = ['tahun' => 2026, 'bulan' => 3];
         $neraca = app(LaporanKeuanganService::class)->neracaSaldo($filters);
         $daftar = collect($this->accounting()->bukuBesar($filters))->keyBy('kode');
 
-        $kas = collect($neraca['akun'])->firstWhere('kode', '1101');
+        $kas = collect($neraca['akun'])->firstWhere('kode', '112');
         $this->assertNotNull($kas);
 
-        $baris = $daftar->get('1101');
+        $baris = $daftar->get('112');
         $this->assertNotNull($baris);
 
         $this->assertEqualsWithDelta(
@@ -631,7 +631,7 @@ class RemediationBatchARegressionTest extends TestCase
             [
                 'id' => (string) Str::uuid(),
                 'jurnal_umum_id' => $jurnalId,
-                'coa_id' => $this->coa('1101')->id,
+                'coa_id' => $this->coa('112')->id,
                 'debit' => 1000.00,
                 'kredit' => 0,
                 'keterangan' => null,
@@ -641,7 +641,7 @@ class RemediationBatchARegressionTest extends TestCase
             [
                 'id' => (string) Str::uuid(),
                 'jurnal_umum_id' => $jurnalId,
-                'coa_id' => $this->coa('4101')->id,
+                'coa_id' => $this->coa('601')->id,
                 'debit' => 0,
                 'kredit' => 500.00,
                 'keterangan' => null,

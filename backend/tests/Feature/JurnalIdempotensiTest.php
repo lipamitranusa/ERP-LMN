@@ -49,8 +49,8 @@ class JurnalIdempotensiTest extends TestCase
      */
     private function payload(string $refType, string $refId, float $nominal = 100_000, array $tambahan = []): array
     {
-        $coaKas = Coa::where('kode', '1101')->firstOrFail()->id;
-        $coaPendapatan = Coa::where('kode', '4101')->firstOrFail()->id;
+        $coaKas = Coa::where('kode', '112')->firstOrFail()->id;
+        $coaPendapatan = Coa::where('kode', '601')->firstOrFail()->id;
 
         return array_merge([
             'details' => [

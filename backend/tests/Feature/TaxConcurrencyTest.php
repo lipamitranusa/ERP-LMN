@@ -187,7 +187,7 @@ class TaxConcurrencyTest extends TestCase
                 'worker' => 'tests/Concurrency/worker_c3a.php',
                 'payload' => $this->payloadSkenario('setor', self::USER_ID, [
                     'hutang_id' => $hutang->id,
-                    'bank_coa_id' => $this->coa('1102')->id,
+                    'bank_coa_id' => $this->coa('111')->id,
                 ]),
             ],
         ]);
@@ -203,7 +203,7 @@ class TaxConcurrencyTest extends TestCase
 
         $kreditBank = (float) DB::table('jurnal_umum_detail')
             ->where('jurnal_umum_id', $settlement->first()->id)
-            ->where('coa_id', $this->coa('1102')->id)
+            ->where('coa_id', $this->coa('111')->id)
             ->value('kredit');
 
         $this->assertEqualsWithDelta(
@@ -215,7 +215,7 @@ class TaxConcurrencyTest extends TestCase
 
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glSaldoNormal($this->coa('2102')->id),
+            $this->glSaldoNormal($this->coa('309')->id),
             0.01,
             'Kewajiban PPh 21 harus nol setelah satu setor.'
         );
@@ -288,7 +288,7 @@ class TaxConcurrencyTest extends TestCase
 
         $this->assertSame(
             50_000.0,
-            $this->glSaldoNormal($this->coa('2102')->id),
+            $this->glSaldoNormal($this->coa('309')->id),
             'Hanya kewajiban A yang diakui GL pada awal balapan.'
         );
 
@@ -298,7 +298,7 @@ class TaxConcurrencyTest extends TestCase
                 'worker' => 'tests/Concurrency/worker_c3a.php',
                 'payload' => $this->payloadSkenario('setor', self::USER_ID, [
                     'hutang_id' => $hutangA->id,
-                    'bank_coa_id' => $this->coa('1102')->id,
+                    'bank_coa_id' => $this->coa('111')->id,
                 ]),
             ],
             [
@@ -306,7 +306,7 @@ class TaxConcurrencyTest extends TestCase
                 'worker' => 'tests/Concurrency/worker_c3a.php',
                 'payload' => $this->payloadSkenario('setor', self::USER_ID, [
                     'hutang_id' => $hutangB->id,
-                    'bank_coa_id' => $this->coa('1102')->id,
+                    'bank_coa_id' => $this->coa('111')->id,
                 ]),
             ],
         ]);
@@ -324,7 +324,7 @@ class TaxConcurrencyTest extends TestCase
 
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glSaldoNormal($this->coa('2102')->id),
+            $this->glSaldoNormal($this->coa('309')->id),
             0.01,
             'Kewajiban tidak boleh menjadi negatif (overpayment).'
         );
@@ -333,7 +333,7 @@ class TaxConcurrencyTest extends TestCase
             ->join('jurnal_umum', 'jurnal_umum.id', '=', 'jurnal_umum_detail.jurnal_umum_id')
             ->where('jurnal_umum.ref_type', 'settlement_ap_pajak')
             ->where('jurnal_umum.lembaga_id', session('lembaga_id'))
-            ->where('jurnal_umum_detail.coa_id', $this->coa('1102')->id)
+            ->where('jurnal_umum_detail.coa_id', $this->coa('111')->id)
             ->value('kredit');
 
         $this->assertEqualsWithDelta(
@@ -365,7 +365,7 @@ class TaxConcurrencyTest extends TestCase
                 'worker' => 'tests/Concurrency/worker_c3a.php',
                 'payload' => $this->payloadSkenario('setor', self::USER_ID, [
                     'hutang_id' => HutangPajakService::idObyekPajak($entry->id),
-                    'bank_coa_id' => $this->coa('1102')->id,
+                    'bank_coa_id' => $this->coa('111')->id,
                 ]),
             ],
         ]);
@@ -396,7 +396,7 @@ class TaxConcurrencyTest extends TestCase
 
         $this->assertEqualsWithDelta(
             50_000.0,
-            $this->glSaldoNormal($this->coa('2102')->id),
+            $this->glSaldoNormal($this->coa('309')->id),
             0.01,
             'Kewajiban harus utuh di GL tanpa ada outflow kas.'
         );
@@ -480,7 +480,7 @@ class TaxConcurrencyTest extends TestCase
                 'worker' => 'tests/Concurrency/worker_c3a.php',
                 'payload' => $this->payloadSkenario('setor', self::USER_ID, [
                     'hutang_id' => $hutang->id,
-                    'bank_coa_id' => $this->coa('1102')->id,
+                    'bank_coa_id' => $this->coa('111')->id,
                 ]),
             ],
             [
@@ -488,7 +488,7 @@ class TaxConcurrencyTest extends TestCase
                 'worker' => 'tests/Concurrency/worker_c3a.php',
                 'payload' => $this->payloadSkenario('setor', self::USER_ID, [
                     'hutang_id' => $hutang->id,
-                    'bank_coa_id' => $this->coa('1101')->id,
+                    'bank_coa_id' => $this->coa('112')->id,
                 ]),
             ],
         ]);
@@ -518,7 +518,7 @@ class TaxConcurrencyTest extends TestCase
         // Akun kas yang kalah tidak boleh ikut tergeser.
         $kreditLain = DB::table('jurnal_umum_detail')
             ->where('jurnal_umum_id', $settlement->first()->id)
-            ->whereIn('coa_id', [$this->coa('1101')->id, $this->coa('1102')->id])
+            ->whereIn('coa_id', [$this->coa('112')->id, $this->coa('111')->id])
             ->where('kredit', '>', 0)
             ->count();
 

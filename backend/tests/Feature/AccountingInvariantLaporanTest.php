@@ -51,8 +51,8 @@ class AccountingInvariantLaporanTest extends TestCase
     {
         $result = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coa('1101')->id, $nominal, 0),
-                $this->detailBaris($this->coa('4101')->id, 0, $nominal),
+                $this->detailBaris($this->coa('112')->id, $nominal, 0),
+                $this->detailBaris($this->coa('601')->id, 0, $nominal),
             ],
             'tanggal' => $tanggal,
             'keterangan' => 'Uji laporan',
@@ -73,7 +73,7 @@ class AccountingInvariantLaporanTest extends TestCase
         $this->makeStandardCoa();
         $this->buatJurnalPendapatan(2_925_000);
 
-        $pendapatan = $this->coa('4101');
+        $pendapatan = $this->coa('601');
         $filters = ['tahun' => 2026, 'bulan' => 3];
 
         $daftar = collect($this->accounting()->bukuBesar($filters + ['coa_id' => $pendapatan->id]))
@@ -97,7 +97,7 @@ class AccountingInvariantLaporanTest extends TestCase
         $this->makeStandardCoa();
         $this->buatJurnalPendapatan(2_925_000);
 
-        $pendapatan = $this->coa('4101');
+        $pendapatan = $this->coa('601');
         $daftar = collect($this->accounting()->bukuBesar([
             'coa_id' => $pendapatan->id,
             'tahun' => 2026,
@@ -229,7 +229,7 @@ class AccountingInvariantLaporanTest extends TestCase
         $accrual->recordBebanHonor($entry1, self::USER_ID);
         $accrual->recordBebanHonor($entry2, self::USER_ID);
 
-        $glUtangPajak = $this->glSaldoNormal($this->coa('2102')->id);
+        $glUtangPajak = $this->glSaldoNormal($this->coa('309')->id);
         $subledger = (float) DB::table('hutang_pajak')
             ->where('status', HutangPajak::STATUS_BELUM_DIBAYAR)
             ->sum('jumlah_pajak');
@@ -254,7 +254,7 @@ class AccountingInvariantLaporanTest extends TestCase
         $dasbor = $this->accounting()->dashboard(['tahun' => 2026, 'bulan' => 3]);
 
         $ekspeksi = 0.0;
-        foreach (['1101', '1102'] as $kode) {
+        foreach (['112', '111'] as $kode) {
             $ekspeksi += $this->glSaldoNormal($this->coa($kode)->id);
         }
 
@@ -367,7 +367,7 @@ class AccountingInvariantLaporanTest extends TestCase
         $this->makeLembaga();
         $this->makeAkunPengguna(self::USER_ID);
         $this->makeStandardCoa();
-        $this->makeCoa('3102', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('501', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
 
         $this->buatJurnalPendapatan(1_000_000, '2025-11-10');
 
@@ -391,12 +391,12 @@ class AccountingInvariantLaporanTest extends TestCase
             'periode_akhir' => '2025-12-31',
             'tanggal' => '2025-12-31',
             'userId' => self::USER_ID,
-            'pemetaan_ekuitas' => [$this->coa('3102')->id => 1_000_000],
+            'pemetaan_ekuitas' => [$this->coa('501')->id => 1_000_000],
         ]);
 
         $this->assertTrue($tutupTahun['success'], (string) ($tutupTahun['error'] ?? ''));
 
-        $saldoPendapatan = $this->glSaldoNormal($this->coa('4101')->id);
+        $saldoPendapatan = $this->glSaldoNormal($this->coa('601')->id);
 
         $this->assertEqualsWithDelta(
             0.0,
@@ -417,7 +417,7 @@ class AccountingInvariantLaporanTest extends TestCase
         // Hasil sebelum tutup harus sama dengan yang dipindahkan ke ekuitas.
         $this->assertEqualsWithDelta(
             1_000_000.0,
-            $this->glSaldoNormal($this->coa('3102')->id),
+            $this->glSaldoNormal($this->coa('501')->id),
             0.01,
             'Nilai yang masuk ke ekuitas harus sama dengan hasil tahun buku.'
         );
@@ -524,7 +524,7 @@ class AccountingInvariantLaporanTest extends TestCase
             [
                 'id' => (string) Str::uuid(),
                 'jurnal_umum_id' => $jurnalId,
-                'coa_id' => $this->coa('1101')->id,
+                'coa_id' => $this->coa('112')->id,
                 'debit' => 1000.00,
                 'kredit' => 0,
                 'keterangan' => null,
@@ -534,7 +534,7 @@ class AccountingInvariantLaporanTest extends TestCase
             [
                 'id' => (string) Str::uuid(),
                 'jurnal_umum_id' => $jurnalId,
-                'coa_id' => $this->coa('4101')->id,
+                'coa_id' => $this->coa('601')->id,
                 'debit' => 0,
                 'kredit' => 900.00,
                 'keterangan' => null,

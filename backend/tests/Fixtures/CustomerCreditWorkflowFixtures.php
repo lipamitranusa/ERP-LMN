@@ -97,7 +97,7 @@ trait CustomerCreditWorkflowFixtures
     {
         $faskesId = $faskesId ?? $this->makeFaskes()->id;
 
-        $coaPiutang = $this->coaAktif('1105');
+        $coaPiutang = $this->coaAktif('113');
         $coaKewajiban = $this->coaAktif('2108');
 
         $hasil = app(CustomerCreditPostingService::class)->posting(

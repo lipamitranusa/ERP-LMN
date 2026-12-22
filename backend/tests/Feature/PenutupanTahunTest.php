@@ -65,8 +65,8 @@ class PenutupanTahunTest extends TestCase
         // Akun ekuitas uji. Perannya di sini fixture-spesifik: pemetaan
         // ekuitas yang sebenarnya adalah keputusan akuntansi dan tidak
         // boleh diasumsikan aplikasi.
-        $this->makeCoa('3101', 'Modal Saham', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
-        $this->makeCoa('3102', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('500', 'Modal Saham', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('501', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
     }
 
     private function coa(string $kode): Coa
@@ -111,8 +111,8 @@ class PenutupanTahunTest extends TestCase
      */
     private function buatDataTahun(): void
     {
-        $this->buatJurnal('2025-11-10', [['1101', 6_000_000, 0], ['4101', 0, 6_000_000]]);
-        $this->buatJurnal('2025-11-12', [['5101', 4_000_000, 0], ['1101', 0, 4_000_000]]);
+        $this->buatJurnal('2025-11-10', [['112', 6_000_000, 0], ['601', 0, 6_000_000]]);
+        $this->buatJurnal('2025-11-12', [['702', 4_000_000, 0], ['112', 0, 4_000_000]]);
     }
 
     /**
@@ -136,7 +136,7 @@ class PenutupanTahunTest extends TestCase
             'periode_akhir' => self::PERIODE_AKHIR,
             'tanggal' => self::TANGGAL_TUTUP,
             'userId' => self::AKTOR,
-            'pemetaan_ekuitas' => [$this->coa('3102')->id => 2_000_000],
+            'pemetaan_ekuitas' => [$this->coa('501')->id => 2_000_000],
         ], $tambahan);
     }
 
@@ -177,17 +177,17 @@ class PenutupanTahunTest extends TestCase
             'Identitas jurnal harus UUID yang stabil per lembaga dan tahun buku.'
         );
         // Pendapatan ditutup dengan debit, beban dengan kredit.
-        $this->assertSame(['debit' => 6_000_000.0, 'kredit' => 0.0], $this->lineJurnal($jurnal, '4101'));
-        $this->assertSame(['debit' => 0.0, 'kredit' => 4_000_000.0], $this->lineJurnal($jurnal, '5101'));
+        $this->assertSame(['debit' => 6_000_000.0, 'kredit' => 0.0], $this->lineJurnal($jurnal, '601'));
+        $this->assertSame(['debit' => 0.0, 'kredit' => 4_000_000.0], $this->lineJurnal($jurnal, '702'));
 
         // Sisi ekuitas persis sebesar hasil tahun — tanpa pembulatan dan
         // tanpa-account penyeimbang fiktif.
-        $this->assertSame(['debit' => 0.0, 'kredit' => 2_000_000.0], $this->lineJurnal($jurnal, '3102'));
+        $this->assertSame(['debit' => 0.0, 'kredit' => 2_000_000.0], $this->lineJurnal($jurnal, '501'));
 
         // Jurnal seimbang dan tidak menyentuh kas.
         $this->assertTrue($jurnal->isBalanced());
         $this->assertEqualsWithDelta($jurnal->total_debit, $jurnal->total_kredit, 0.01);
-        $this->assertNull($this->lineJurnal($jurnal, '1101'), 'Jurnal penutup tidak boleh menyentuh kas.');
+        $this->assertNull($this->lineJurnal($jurnal, '112'), 'Jurnal penutup tidak boleh menyentuh kas.');
 
         // Bulan penutup terkunci.
         $this->assertContains(12, $this->periode()->bulanTertutup(self::TAHUN, [], session('lembaga_id')));
@@ -240,7 +240,7 @@ class PenutupanTahunTest extends TestCase
         $this->tutupNovember();
 
         $hasil = $this->layanan()->tutupTahun($this->parameter([
-            'pemetaan_ekuitas' => [$this->coa('4101')->id => 2_000_000],
+            'pemetaan_ekuitas' => [$this->coa('601')->id => 2_000_000],
         ]));
 
         $this->assertFalse($hasil['success']);
@@ -257,7 +257,7 @@ class PenutupanTahunTest extends TestCase
         $this->tutupNovember();
 
         $hasil = $this->layanan()->tutupTahun($this->parameter([
-            'pemetaan_ekuitas' => [$this->coa('3102')->id => 1_500_000],
+            'pemetaan_ekuitas' => [$this->coa('501')->id => 1_500_000],
         ]));
 
         $this->assertFalse($hasil['success']);
@@ -280,7 +280,7 @@ class PenutupanTahunTest extends TestCase
 
         $coaLain = Coa::create([
             'id' => (string) Str::uuid(),
-            'kode' => '3102',
+            'kode' => '501',
             'nama' => 'Laba Ditahan',
             'jenis' => Coa::JENIS_MODAL,
             'kelompok' => Coa::KELOMPOK_KREDIT,
@@ -339,7 +339,7 @@ class PenutupanTahunTest extends TestCase
         $this->assertTrue($pertama['success'], (string) ($pertama['error'] ?? ''));
 
         $kedua = $this->layanan()->tutupTahun($this->parameter([
-            'pemetaan_ekuitas' => [$this->coa('3102')->id => 2_000_000, $this->coa('3101')->id => 1_000_000],
+            'pemetaan_ekuitas' => [$this->coa('501')->id => 2_000_000, $this->coa('500')->id => 1_000_000],
         ]));
 
         $this->assertFalse($kedua['success'], 'Payload berbeda harus ditolak, bukan menimpa jurnal yang ada.');
@@ -409,11 +409,11 @@ class PenutupanTahunTest extends TestCase
         $this->tutupNovember();
 
         // Jurnal masih di dalam periode, tetapi setelah tanggal penutupan.
-        $this->buatJurnal('2025-12-20', [['1101', 1_000_000, 0], ['4101', 0, 1_000_000]]);
+        $this->buatJurnal('2025-12-20', [['112', 1_000_000, 0], ['601', 0, 1_000_000]]);
 
         $hasil = $this->layanan()->tutupTahun($this->parameter([
             'tanggal' => '2025-12-15',
-            'pemetaan_ekuitas' => [$this->coa('3102')->id => 3_000_000],
+            'pemetaan_ekuitas' => [$this->coa('501')->id => 3_000_000],
         ]));
 
         $this->assertFalse($hasil['success']);

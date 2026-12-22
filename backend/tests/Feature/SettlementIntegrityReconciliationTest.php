@@ -197,7 +197,7 @@ class SettlementIntegrityReconciliationTest extends TestCase
         $coaIds = $jurnal->details()->pluck('coa_id')->all();
 
         $this->assertNotContains(
-            $this->coaAktif('4101')->id,
+            $this->coaAktif('601')->id,
             $coaIds,
             'Reklasifikasi kelebihan bayar tidak boleh menyentuh akun pendapatan.',
         );
@@ -218,7 +218,7 @@ class SettlementIntegrityReconciliationTest extends TestCase
         DB::table('jurnal_umum_detail')->insert([
             'id' => (string) Str::uuid(),
             'jurnal_umum_id' => $jurnal->id,
-            'coa_id' => $this->coaAktif('4101')->id,
+            'coa_id' => $this->coaAktif('601')->id,
             'debit' => '0.00',
             'kredit' => '0.00',
             'keterangan' => 'Pendapatan direkayasa',
@@ -359,7 +359,7 @@ class SettlementIntegrityReconciliationTest extends TestCase
         DB::table('jurnal_umum_detail')->insert([
             'id' => (string) Str::uuid(),
             'jurnal_umum_id' => $jurnalId,
-            'coa_id' => $this->coaAktif('1105')->id,
+            'coa_id' => $this->coaAktif('113')->id,
             'debit' => '100000.00',
             'kredit' => '0.00',
             'keterangan' => 'Piutang tanpa invoice',
@@ -510,7 +510,7 @@ class SettlementIntegrityReconciliationTest extends TestCase
         DB::table('jurnal_umum_detail')->insert([
             'id' => (string) Str::uuid(),
             'jurnal_umum_id' => $jurnalId,
-            'coa_id' => $this->coaAktif('1105')->id,
+            'coa_id' => $this->coaAktif('113')->id,
             'debit' => '900000000000000000.00',
             'kredit' => '0.00',
             'keterangan' => 'Piutang bernilai besar',
@@ -653,7 +653,7 @@ class SettlementIntegrityReconciliationTest extends TestCase
                     'keterangan' => 'Kewajiban kredit pelanggan',
                 ],
                 [
-                    'coa_id' => $this->coaAktif('1105')->id,
+                    'coa_id' => $this->coaAktif('113')->id,
                     'debit' => Desimal::nol(),
                     'kredit' => $nominal,
                     'keterangan' => 'Piutang usaha — alokasi kredit pelanggan',

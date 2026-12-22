@@ -70,7 +70,7 @@ class JurnalNomorKompatibilitasTest extends TestCase
             'lembaga_id' => $lembagaId,
         ]);
 
-        foreach ([[$this->coaId('1101'), 100_000, 0], [$this->coaId('4101'), 0, 100_000]] as [$coaId, $debit, $kredit]) {
+        foreach ([[$this->coaId('112'), 100_000, 0], [$this->coaId('601'), 0, 100_000]] as [$coaId, $debit, $kredit]) {
             JurnalUmumDetail::create([
                 'id' => (string) Str::uuid(),
                 'jurnal_umum_id' => $jurnal->id,
@@ -90,8 +90,8 @@ class JurnalNomorKompatibilitasTest extends TestCase
 
         $hasil = app(AccountingService::class)->createJurnal([
             'details' => [
-                ['coa_id' => $this->coaId('1101'), 'debit' => 100_000, 'kredit' => 0, 'keterangan' => 'Uji'],
-                ['coa_id' => $this->coaId('4101'), 'debit' => 0, 'kredit' => 100_000, 'keterangan' => 'Uji'],
+                ['coa_id' => $this->coaId('112'), 'debit' => 100_000, 'kredit' => 0, 'keterangan' => 'Uji'],
+                ['coa_id' => $this->coaId('601'), 'debit' => 0, 'kredit' => 100_000, 'keterangan' => 'Uji'],
             ],
             'tanggal' => '2026-03-10',
             'keterangan' => 'Jurnal format baru',
@@ -154,8 +154,8 @@ class JurnalNomorKompatibilitasTest extends TestCase
 
         $hasil = app(AccountingService::class)->createJurnal([
             'details' => [
-                ['coa_id' => $this->coaId('1101'), 'debit' => 100_000, 'kredit' => 0, 'keterangan' => 'Uji'],
-                ['coa_id' => $this->coaId('4101'), 'debit' => 0, 'kredit' => 100_000, 'keterangan' => 'Uji'],
+                ['coa_id' => $this->coaId('112'), 'debit' => 100_000, 'kredit' => 0, 'keterangan' => 'Uji'],
+                ['coa_id' => $this->coaId('601'), 'debit' => 0, 'kredit' => 100_000, 'keterangan' => 'Uji'],
             ],
             'tanggal' => '2026-03-10',
             'keterangan' => 'Jurnal nomor lima digit',

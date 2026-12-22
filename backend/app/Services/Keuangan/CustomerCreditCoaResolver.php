@@ -48,11 +48,12 @@ class CustomerCreditCoaResolver
     /**
      * Kode akun yang dilarang dipakai untuk kewajiban kredit pelanggan.
      *
-     * `2106` dan `2109` punya arti lain dalam master akuntansi, sehingga
+     * `307` (Utang Operasional) punya arti lain dalam master akuntansi —
      * memakainya otomatis berarti membukukan kewajiban pelanggan ke akun
-     * yang tidak dipilih akuntan.
+     * yang tidak dipilih akuntan. Kode lama `2106` (Pendapatan Diterima
+     * Dimuka) juga dilarang karena posnya sudah tidak ada di master baru.
      */
-    public const KODE_DILARANG = ['2106', '2109'];
+    public const KODE_DILARANG = ['307', '2106', '2109'];
 
     /** Klasifikasi akun kendali yang disetujui. */
     public const JENIS_WAJIB = Coa::JENIS_KEWAJIBAN_LANCAR;

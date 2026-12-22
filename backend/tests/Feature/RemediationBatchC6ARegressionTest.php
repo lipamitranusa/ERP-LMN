@@ -62,7 +62,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
     /**
      * COA milik lembaga lain — aktif, tapi tidak boleh dipakai.
      */
-    private function coaLembagaLain(string $kode = '1101', string $nama = 'Kas Tenant Lain'): Coa
+    private function coaLembagaLain(string $kode = '112', string $nama = 'Kas Tenant Lain'): Coa
     {
         $lain = Lembaga::create([
             'id' => (string) Str::uuid(),
@@ -84,7 +84,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
     /**
      * COA master bersama (lembaga_id NULL) — boleh dipakai semua tenant.
      */
-    private function coaMasterBersama(string $kode = '1101', string $nama = 'Kas Master'): string
+    private function coaMasterBersama(string $kode = '112', string $nama = 'Kas Master'): string
     {
         $id = (string) Str::uuid();
 
@@ -153,8 +153,8 @@ class RemediationBatchC6ARegressionTest extends TestCase
             'userId' => self::USER_ID,
             'lembaga_id' => session('lembaga_id'),
             'details' => $baris ?: [
-                ['coa_id' => $this->coa('1101')->id, 'debit' => 100_000, 'kredit' => 0],
-                ['coa_id' => $this->coa('4101')->id, 'debit' => 0, 'kredit' => 100_000],
+                ['coa_id' => $this->coa('112')->id, 'debit' => 100_000, 'kredit' => 0],
+                ['coa_id' => $this->coa('601')->id, 'debit' => 0, 'kredit' => 100_000],
             ],
         ]);
 
@@ -190,8 +190,8 @@ class RemediationBatchC6ARegressionTest extends TestCase
             lembagaId: session('lembaga_id'),
             userId: self::USER_ID,
             details: [
-                ['coa_id' => $this->coa('1102')->id, 'debit' => 500_000, 'kredit' => 0],
-                ['coa_id' => $this->coa('1105')->id, 'debit' => 0, 'kredit' => 500_000],
+                ['coa_id' => $this->coa('111')->id, 'debit' => 500_000, 'kredit' => 0],
+                ['coa_id' => $this->coa('113')->id, 'debit' => 0, 'kredit' => 500_000],
             ],
         );
 
@@ -218,7 +218,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
                 userId: self::USER_ID,
                 details: [
                     ['coa_id' => $coaLain->id, 'debit' => 500_000, 'kredit' => 0],
-                    ['coa_id' => $this->coa('1105')->id, 'debit' => 0, 'kredit' => 500_000],
+                    ['coa_id' => $this->coa('113')->id, 'debit' => 0, 'kredit' => 500_000],
                 ],
             );
             $this->fail('COA tenant lain harus ditolak.');
@@ -253,7 +253,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
                 userId: self::USER_ID,
                 details: [
                     ['coa_id' => $nonAktif->id, 'debit' => 500_000, 'kredit' => 0],
-                    ['coa_id' => $this->coa('1105')->id, 'debit' => 0, 'kredit' => 500_000],
+                    ['coa_id' => $this->coa('113')->id, 'debit' => 0, 'kredit' => 500_000],
                 ],
             );
         } finally {
@@ -280,7 +280,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
                 userId: self::USER_ID,
                 details: [
                     ['coa_id' => (string) Str::uuid(), 'debit' => 500_000, 'kredit' => 0],
-                    ['coa_id' => $this->coa('1105')->id, 'debit' => 0, 'kredit' => 500_000],
+                    ['coa_id' => $this->coa('113')->id, 'debit' => 0, 'kredit' => 500_000],
                 ],
             );
         } finally {
@@ -298,7 +298,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
         // adanya COA bersama lintas tenant.
         $this->expectException(QueryException::class);
 
-        $this->coaMasterBersama('1103', 'Bank Master Bersama');
+        $this->coaMasterBersama('111', 'Bank Master Bersama');
     }
 
     public function test_c6a_01_status_pembayaran_tidak_berubah_saat_posting_ditolak(): void
@@ -346,12 +346,12 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeStandardCoa();
         [$invoice, $bukti] = $this->invoiceSederhana();
 
-        $jurnal = $this->settlement()->recordArSettlement($bukti, $this->coa('1102')->id, self::USER_ID);
+        $jurnal = $this->settlement()->recordArSettlement($bukti, $this->coa('111')->id, self::USER_ID);
 
         $this->assertNotNull($jurnal);
         $barisBank = JurnalUmumDetail::withoutGlobalScope('lembaga')
             ->where('jurnal_umum_id', $jurnal->id)
-            ->where('coa_id', $this->coa('1102')->id)
+            ->where('coa_id', $this->coa('111')->id)
             ->first();
 
         $this->assertNotNull($barisBank, 'Akun kas yang dipilih eksplisit harus dipakai.');
@@ -364,7 +364,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeStandardCoa();
         [$invoice, $bukti] = $this->invoiceSederhana();
 
-        $bank = $this->coa('1102');
+        $bank = $this->coa('111');
         Lembaga::withoutGlobalScope('lembaga')
             ->whereKey(session('lembaga_id'))
             ->update(['default_bank_coa_id' => $bank->id]);
@@ -383,7 +383,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeLembaga();
         $this->makeStandardCoa();
         [$invoice, $bukti] = $this->invoiceSederhana();
-        $coaLain = $this->coaLembagaLain('1102', 'Bank Tenant Lain');
+        $coaLain = $this->coaLembagaLain('111', 'Bank Tenant Lain');
 
         $hasil = $this->settlement()->recordArBankMasuk(
             invoice: $invoice,
@@ -402,7 +402,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeLembaga();
         $this->makeStandardCoa();
         [$invoice, $bukti] = $this->invoiceSederhana();
-        $nonAktif = $this->makeCoa('1106', 'Bank Non Aktif');
+        $nonAktif = $this->makeCoa('122', 'Bank Non Aktif');
         $nonAktif->is_aktif = false;
         $nonAktif->save();
 
@@ -515,7 +515,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
         return $this->accounting()->autoGenerateJurnal([
             'jenis' => 'bkm',
             'tanggal' => self::TANGGAL,
-            'akun_kas_bank' => $this->coa('1101')->id,
+            'akun_kas_bank' => $this->coa('112')->id,
             'keterangan' => 'Uji C.6A-04',
             'userId' => self::USER_ID,
             'lembaga_id' => session('lembaga_id'),
@@ -529,8 +529,8 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeStandardCoa();
 
         $hasil = $this->autoJurnal([
-            ['coa_id' => $this->coa('4101')->id, 'nominal' => 100_000],
-            ['coa_id' => $this->coa('4101')->id, 'nominal' => -50_000],
+            ['coa_id' => $this->coa('601')->id, 'nominal' => 100_000],
+            ['coa_id' => $this->coa('601')->id, 'nominal' => -50_000],
         ]);
 
         $this->assertFalse($hasil['success'], 'Nominal negatif harus ditolak, bukan dilewati.');
@@ -544,7 +544,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeStandardCoa();
 
         $hasil = $this->autoJurnal([
-            ['coa_id' => $this->coa('4101')->id, 'nominal' => 0],
+            ['coa_id' => $this->coa('601')->id, 'nominal' => 0],
         ]);
 
         $this->assertFalse($hasil['success']);
@@ -557,7 +557,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeStandardCoa();
 
         $hasil = $this->autoJurnal([
-            ['coa_id' => $this->coa('4101')->id, 'nominal' => 'abc'],
+            ['coa_id' => $this->coa('601')->id, 'nominal' => 'abc'],
         ]);
 
         $this->assertFalse($hasil['success']);
@@ -571,7 +571,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeStandardCoa();
 
         $hasil = $this->autoJurnal([
-            ['coa_id' => $this->coa('4101')->id, 'nominal' => '1e999'],
+            ['coa_id' => $this->coa('601')->id, 'nominal' => '1e999'],
         ]);
 
         $this->assertFalse($hasil['success'], 'Nilai di luar rentang float harus ditolak, bukan membuat galat 500.');
@@ -583,7 +583,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
     {
         $this->makeLembaga();
         $this->makeStandardCoa();
-        $coaLain = $this->coaLembagaLain('4101', 'Pendapatan Tenant Lain');
+        $coaLain = $this->coaLembagaLain('601', 'Pendapatan Tenant Lain');
 
         $hasil = $this->autoJurnal([
             ['coa_id' => $coaLain->id, 'nominal' => 100_000],
@@ -599,8 +599,8 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeStandardCoa();
 
         $hasil = $this->autoJurnal([
-            ['coa_id' => $this->coa('4101')->id, 'nominal' => 100_000],
-            ['coa_id' => $this->coa('4101')->id, 'nominal' => 250_000.50],
+            ['coa_id' => $this->coa('601')->id, 'nominal' => 100_000],
+            ['coa_id' => $this->coa('601')->id, 'nominal' => 250_000.50],
         ]);
 
         $this->assertTrue($hasil['success'], $hasil['error'] ?? 'Auto-jurnal multi-row harus berhasil.');
@@ -627,8 +627,8 @@ class RemediationBatchC6ARegressionTest extends TestCase
             'userId' => self::USER_ID,
             'lembaga_id' => session('lembaga_id'),
             'details' => [
-                ['coa_id' => $this->coa('1101')->id, 'debit' => 'abc', 'kredit' => 0],
-                ['coa_id' => $this->coa('4101')->id, 'debit' => 0, 'kredit' => 100_000],
+                ['coa_id' => $this->coa('112')->id, 'debit' => 'abc', 'kredit' => 0],
+                ['coa_id' => $this->coa('601')->id, 'debit' => 0, 'kredit' => 100_000],
             ],
         ]);
 
@@ -648,8 +648,8 @@ class RemediationBatchC6ARegressionTest extends TestCase
             'userId' => self::USER_ID,
             'lembaga_id' => session('lembaga_id'),
             'details' => [
-                ['coa_id' => $this->coa('1101')->id, 'debit' => '1e999', 'kredit' => 0],
-                ['coa_id' => $this->coa('4101')->id, 'debit' => 0, 'kredit' => 100_000],
+                ['coa_id' => $this->coa('112')->id, 'debit' => '1e999', 'kredit' => 0],
+                ['coa_id' => $this->coa('601')->id, 'debit' => 0, 'kredit' => 100_000],
             ],
         ]);
 
@@ -668,8 +668,8 @@ class RemediationBatchC6ARegressionTest extends TestCase
             'userId' => self::USER_ID,
             'lembaga_id' => session('lembaga_id'),
             'details' => [
-                ['coa_id' => $this->coa('1101')->id, 'debit' => 100_000, 'kredit' => 100_000],
-                ['coa_id' => $this->coa('4101')->id, 'debit' => 0, 'kredit' => 100_000],
+                ['coa_id' => $this->coa('112')->id, 'debit' => 100_000, 'kredit' => 100_000],
+                ['coa_id' => $this->coa('601')->id, 'debit' => 0, 'kredit' => 100_000],
             ],
         ]);
 
@@ -689,12 +689,12 @@ class RemediationBatchC6ARegressionTest extends TestCase
         // Akun kredit-normal (pendapatan) didebit → saldo berada di sisi
         // berlawanan dengan sisi normalnya.
         $this->buatJurnalManual(self::TANGGAL, [
-            ['coa_id' => $this->coa('4101')->id, 'debit' => 1_000_000, 'kredit' => 0],
-            ['coa_id' => $this->coa('1101')->id, 'debit' => 0, 'kredit' => 1_000_000],
+            ['coa_id' => $this->coa('601')->id, 'debit' => 1_000_000, 'kredit' => 0],
+            ['coa_id' => $this->coa('112')->id, 'debit' => 0, 'kredit' => 1_000_000],
         ]);
 
         $daftar = $this->accounting()->bukuBesar(['tahun' => 2026, 'bulan' => 3]);
-        $pendapatan = collect($daftar)->firstWhere('kode', '4101');
+        $pendapatan = collect($daftar)->firstWhere('kode', '601');
 
         $this->assertNotNull($pendapatan);
         $this->assertSame(-1_000_000.0, (float) $pendapatan['saldo_akhir'], 'Saldo akhir harus bertanda.');
@@ -711,13 +711,13 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeStandardCoa();
 
         $this->buatJurnalManual(self::TANGGAL, [
-            ['coa_id' => $this->coa('1101')->id, 'debit' => 750_000, 'kredit' => 0],
-            ['coa_id' => $this->coa('4101')->id, 'debit' => 0, 'kredit' => 750_000],
+            ['coa_id' => $this->coa('112')->id, 'debit' => 750_000, 'kredit' => 0],
+            ['coa_id' => $this->coa('601')->id, 'debit' => 0, 'kredit' => 750_000],
         ]);
 
         $daftar = $this->accounting()->bukuBesar(['tahun' => 2026, 'bulan' => 3]);
-        $pendapatan = collect($daftar)->firstWhere('kode', '4101');
-        $kas = collect($daftar)->firstWhere('kode', '1101');
+        $pendapatan = collect($daftar)->firstWhere('kode', '601');
+        $kas = collect($daftar)->firstWhere('kode', '112');
 
         $this->assertSame(750_000.0, (float) $pendapatan['saldo_normal']['nilai']);
         $this->assertFalse($pendapatan['saldo_normal']['berlawanan_dengan_sisi_normal']);
@@ -731,11 +731,11 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeStandardCoa();
 
         $this->buatJurnalManual(self::TANGGAL, [
-            ['coa_id' => $this->coa('4101')->id, 'debit' => 400_000, 'kredit' => 0],
-            ['coa_id' => $this->coa('1101')->id, 'debit' => 0, 'kredit' => 400_000],
+            ['coa_id' => $this->coa('601')->id, 'debit' => 400_000, 'kredit' => 0],
+            ['coa_id' => $this->coa('112')->id, 'debit' => 0, 'kredit' => 400_000],
         ]);
 
-        $detail = $this->accounting()->bukuBesarDetail($this->coa('4101')->id, ['tahun' => 2026, 'bulan' => 3]);
+        $detail = $this->accounting()->bukuBesarDetail($this->coa('601')->id, ['tahun' => 2026, 'bulan' => 3]);
 
         $this->assertNotNull($detail);
         $this->assertSame(-400_000.0, (float) $detail['saldo_akhir']);
@@ -752,8 +752,8 @@ class RemediationBatchC6ARegressionTest extends TestCase
 
         $ids = $this->accounting()->akunKasBank()->pluck('kode')->all();
 
-        $this->assertContains('1101', $ids);
-        $this->assertContains('1102', $ids);
+        $this->assertContains('112', $ids);
+        $this->assertContains('111', $ids);
     }
 
     public function test_c6a_06_akun_kas_yang_berganti_nama_tetap_teridentifikasi(): void
@@ -761,7 +761,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $this->makeLembaga();
         $this->makeStandardCoa();
 
-        $kas = $this->coa('1101');
+        $kas = $this->coa('112');
         $kas->nama = 'Petty Cash';
         $kas->save();
 
@@ -774,7 +774,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
     {
         $this->makeLembaga();
         $this->makeStandardCoa();
-        $kasbon = $this->makeCoa('1201', 'Kasbon Piutang');
+        $kasbon = $this->makeCoa('203', 'Kasbon Piutang');
 
         $ids = $this->accounting()->akunKasBank()->pluck('id')->all();
 
@@ -785,7 +785,7 @@ class RemediationBatchC6ARegressionTest extends TestCase
     {
         $this->makeLembaga();
         $this->makeStandardCoa();
-        $coaLain = $this->coaLembagaLain('1102', 'Bank Tenant Lain');
+        $coaLain = $this->coaLembagaLain('111', 'Bank Tenant Lain');
 
         $ids = $this->accounting()->akunKasBank()->pluck('id')->all();
 
@@ -795,8 +795,9 @@ class RemediationBatchC6ARegressionTest extends TestCase
     public function test_c6a_06_akun_kas_non_aktif_tetap_dihitung_karena_saldonya_masih_ada(): void
     {
         $this->makeLembaga();
-        $this->makeStandardCoa();
-        $bank = $this->makeCoa('1103', 'Bank BRI');
+        // Master baru hanya punya dua kode kas/bank (111 & 112) — akun
+        // non-aktif dibuat tanpa master standar supaya kodenya tidak bentrok.
+        $bank = $this->makeCoa('111', 'Bank BRI');
         $bank->is_aktif = false;
         $bank->save();
 
@@ -916,11 +917,11 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $res = $this->actingAsKeuangan()->postJson('/api/keuangan/accounting/auto-jurnal', [
             'jenis' => 'bkm',
             'tanggal' => now()->toDateString(),
-            'akun_kas_bank' => $this->coaSeeded('1101'),
+            'akun_kas_bank' => $this->coaSeeded('112'),
             'keterangan' => 'Uji C.6A-04 endpoint',
             'details' => [
-                ['coa_id' => $this->coaSeeded('4101'), 'nominal' => 100000],
-                ['coa_id' => $this->coaSeeded('4101'), 'nominal' => -50000],
+                ['coa_id' => $this->coaSeeded('601'), 'nominal' => 100000],
+                ['coa_id' => $this->coaSeeded('601'), 'nominal' => -50000],
             ],
         ]);
 
@@ -937,11 +938,11 @@ class RemediationBatchC6ARegressionTest extends TestCase
         $res = $this->actingAsKeuangan()->postJson('/api/keuangan/accounting/auto-jurnal', [
             'jenis' => 'bkm',
             'tanggal' => now()->toDateString(),
-            'akun_kas_bank' => $this->coaSeeded('1101'),
+            'akun_kas_bank' => $this->coaSeeded('112'),
             'keterangan' => 'Uji C.6A-04 endpoint sah',
             'details' => [
-                ['coa_id' => $this->coaSeeded('4101'), 'nominal' => 100000],
-                ['coa_id' => $this->coaSeeded('4101'), 'nominal' => 250000],
+                ['coa_id' => $this->coaSeeded('601'), 'nominal' => 100000],
+                ['coa_id' => $this->coaSeeded('601'), 'nominal' => 250000],
             ],
         ]);
 
@@ -959,8 +960,8 @@ class RemediationBatchC6ARegressionTest extends TestCase
             'tanggal' => now()->toDateString(),
             'keterangan' => 'Uji C.6A-04 endpoint jurnal manual',
             'details' => [
-                ['coa_id' => $this->coaSeeded('1101'), 'debit' => 'abc', 'kredit' => 0],
-                ['coa_id' => $this->coaSeeded('4101'), 'debit' => 0, 'kredit' => 100000],
+                ['coa_id' => $this->coaSeeded('112'), 'debit' => 'abc', 'kredit' => 0],
+                ['coa_id' => $this->coaSeeded('601'), 'debit' => 0, 'kredit' => 100000],
             ],
         ]);
 

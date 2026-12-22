@@ -187,7 +187,7 @@ class RemediationBatchC1BRegressionTest extends TestCase
             sourceId: $sourceId,
             barisJurnal: [
                 [
-                    'coa_id' => $this->coa('1105')->id,
+                    'coa_id' => $this->coa('113')->id,
                     'debit' => $nominal,
                     'kredit' => Desimal::nol(),
                     'keterangan' => 'Piutang usaha',
@@ -236,13 +236,13 @@ class RemediationBatchC1BRegressionTest extends TestCase
 
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('1105')->id),
+            $this->glNetto($this->coa('113')->id),
             0.01,
             'Piutang harus kembali nol setelah pembatalan.'
         );
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('4101')->id),
+            $this->glNetto($this->coa('601')->id),
             0.01,
             'Pendapatan yang dibatalkan tidak boleh tetap diakui.'
         );
@@ -272,7 +272,7 @@ class RemediationBatchC1BRegressionTest extends TestCase
 
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('1105')->id),
+            $this->glNetto($this->coa('113')->id),
             0.01,
             'Piutang harus kembali nol setelah pembatalan.'
         );
@@ -284,13 +284,13 @@ class RemediationBatchC1BRegressionTest extends TestCase
         );
         $this->assertEqualsWithDelta(
             2_000_000.0,
-            $this->glNetto($this->coa('1102')->id),
+            $this->glNetto($this->coa('111')->id),
             0.01,
             'Kas yang diterima tidak boleh berubah karena pembatalan.'
         );
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('4101')->id),
+            $this->glNetto($this->coa('601')->id),
             0.01,
             'Pendapatan harus dibalik penuh.'
         );
@@ -308,10 +308,10 @@ class RemediationBatchC1BRegressionTest extends TestCase
 
         app(LedgerService::class)->tandaiInvoiceSuperseded($invoice, 'PKS direvisi');
 
-        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('1105')->id), 0.01);
+        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('113')->id), 0.01);
         $this->assertEqualsWithDelta(5_000_000.0, $this->totalSaldoKewajiban(), 0.01);
-        $this->assertEqualsWithDelta(5_000_000.0, $this->glNetto($this->coa('1102')->id), 0.01);
-        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('4101')->id), 0.01);
+        $this->assertEqualsWithDelta(5_000_000.0, $this->glNetto($this->coa('111')->id), 0.01);
+        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('601')->id), 0.01);
         $this->assertSame(1, $this->jumlahMutasi());
     }
 
@@ -388,7 +388,7 @@ class RemediationBatchC1BRegressionTest extends TestCase
 
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('1105')->id),
+            $this->glNetto($this->coa('113')->id),
             0.01,
             'Piutang harus kembali nol walaupun kas masuk melebihi tagihan.'
         );
@@ -400,7 +400,7 @@ class RemediationBatchC1BRegressionTest extends TestCase
         );
         $this->assertEqualsWithDelta(
             7_000_000.0,
-            $this->glNetto($this->coa('1102')->id),
+            $this->glNetto($this->coa('111')->id),
             0.01,
             'Kas yang diterima tidak boleh ikut berkurang.'
         );
@@ -433,7 +433,7 @@ class RemediationBatchC1BRegressionTest extends TestCase
         );
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('1105')->id),
+            $this->glNetto($this->coa('113')->id),
             0.01,
             'Piutang harus tetap nol karena pengakuan dan pembalikannya saling meniadakan.'
         );
@@ -809,7 +809,7 @@ class RemediationBatchC1BRegressionTest extends TestCase
         );
         $this->assertEqualsWithDelta(
             -5_000_000.0,
-            $this->glNetto($this->coa('4101')->id),
+            $this->glNetto($this->coa('601')->id),
             0.01,
             'Pendapatan yang sudah diakui tidak boleh berubah pada revisi administratif.'
         );
@@ -1057,7 +1057,7 @@ class RemediationBatchC1BRegressionTest extends TestCase
         $this->assertSame(1, $this->jumlahJurnalCustomerCredit());
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('1105')->id),
+            $this->glNetto($this->coa('113')->id),
             0.01,
             'Piutang harus tetap nol setelah settlement dan pembatalan bertabrakan.'
         );
@@ -1295,7 +1295,7 @@ class RemediationBatchC1BRegressionTest extends TestCase
             sourceType: CustomerCreditMutation::SOURCE_SETTLEMENT,
             sourceId: (string) $invoice->id,
             barisJurnal: [
-                ['coa_id' => $this->coa('1105')->id, 'debit' => '1000.00', 'kredit' => Desimal::nol()],
+                ['coa_id' => $this->coa('113')->id, 'debit' => '1000.00', 'kredit' => Desimal::nol()],
                 ['coa_id' => $this->coa('2108')->id, 'debit' => Desimal::nol(), 'kredit' => '1000.00'],
             ],
             faskesId: $this->faskesId,
@@ -1356,7 +1356,7 @@ class RemediationBatchC1BRegressionTest extends TestCase
         );
         $this->assertEqualsWithDelta(
             5_000_000.0,
-            $this->glNetto($this->coa('1102')->id),
+            $this->glNetto($this->coa('111')->id),
             0.01,
             'Kas hanya boleh diposting sekali.'
         );
@@ -1383,7 +1383,7 @@ class RemediationBatchC1BRegressionTest extends TestCase
         );
         $this->assertEqualsWithDelta(
             5_000_000.0,
-            $this->glNetto($this->coa('1102')->id),
+            $this->glNetto($this->coa('111')->id),
             0.01,
             'Kas tidak boleh keluar karena pengembalian otomatis.'
         );
@@ -1420,7 +1420,7 @@ class RemediationBatchC1BRegressionTest extends TestCase
         );
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('1105')->id),
+            $this->glNetto($this->coa('113')->id),
             0.01,
             'Tidak ada piutang invoice lain yang boleh dikreditkan otomatis.'
         );

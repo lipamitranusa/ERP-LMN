@@ -114,9 +114,9 @@ class AccountingDashboardTest extends TestCase
 
     public function test_saldo_kas_bank_sesuai_jurnal_tanpa_dobel_hitung(): void
     {
-        $bank = $this->makeCoa('1102', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
-        $piutang = $this->makeCoa('1105', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
-        $utang = $this->makeCoa('2107', 'Utang Honor', Coa::JENIS_KEWAJIBAN_LANCAR, 'kredit');
+        $bank = $this->makeCoa('111', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
+        $piutang = $this->makeCoa('113', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
+        $utang = $this->makeCoa('302', 'Utang Honor', Coa::JENIS_KEWAJIBAN_LANCAR, 'kredit');
 
         $tanggal = $this->tanggalPeriodeBerjalan();
 
@@ -140,8 +140,8 @@ class AccountingDashboardTest extends TestCase
 
     public function test_saldo_kas_bank_tidak_memasuk_akun_non_kas(): void
     {
-        $bank = $this->makeCoa('1102', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
-        $piutang = $this->makeCoa('1105', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
+        $bank = $this->makeCoa('111', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
+        $piutang = $this->makeCoa('113', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
 
         $this->makeJurnal($this->tanggalPeriodeBerjalan(), [
             ['coa' => $bank, 'debit' => 5_000_000],
@@ -156,8 +156,8 @@ class AccountingDashboardTest extends TestCase
 
     public function test_total_debit_kredit_dan_jumlah_jurnal_sesuai_daftar_jurnal(): void
     {
-        $bank = $this->makeCoa('1102', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
-        $piutang = $this->makeCoa('1105', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
+        $bank = $this->makeCoa('111', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
+        $piutang = $this->makeCoa('113', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
 
         $tanggal = $this->tanggalPeriodeBerjalan();
         $this->makeJurnal($tanggal, [
@@ -178,7 +178,7 @@ class AccountingDashboardTest extends TestCase
 
     public function test_pendapatan_beban_dan_laba_rugi_dihitung_dari_jurnal(): void
     {
-        $kas = $this->makeCoa('1101', 'Kas', Coa::JENIS_AKTIVA_LANCAR);
+        $kas = $this->makeCoa('112', 'Kas', Coa::JENIS_AKTIVA_LANCAR);
         $pendapatan = $this->makeCoa('4001', 'Pendapatan Jasa Akreditasi', Coa::JENIS_PENDAPATAN, 'kredit');
         $beban = $this->makeCoa('5001', 'Beban Honor Surveior', Coa::JENIS_BEBAN);
 
@@ -202,8 +202,8 @@ class AccountingDashboardTest extends TestCase
 
     public function test_jurnal_bulan_lalu_tidak_masuk_kpi_bulan_ini_tetapi_masuk_saldo(): void
     {
-        $bank = $this->makeCoa('1102', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
-        $piutang = $this->makeCoa('1105', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
+        $bank = $this->makeCoa('111', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
+        $piutang = $this->makeCoa('113', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
 
         $lalu = now()->subMonthNoOverflow()->startOfMonth()->addDay()->toDateString();
         $this->makeJurnal($lalu, [
@@ -223,8 +223,8 @@ class AccountingDashboardTest extends TestCase
 
     public function test_dasbor_tidak_mencakup_jurnal_lembaga_lain(): void
     {
-        $bank = $this->makeCoa('1102', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
-        $piutang = $this->makeCoa('1105', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
+        $bank = $this->makeCoa('111', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
+        $piutang = $this->makeCoa('113', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
 
         $this->makeJurnal($this->tanggalPeriodeBerjalan(), [
             ['coa' => $bank, 'debit' => 1_000_000],
@@ -235,7 +235,7 @@ class AccountingDashboardTest extends TestCase
         $lain = Lembaga::create(['id' => (string) Str::uuid(), 'nama' => 'Lembaga Lain']);
         $bankLain = Coa::withoutGlobalScope('lembaga')->create([
             'id' => (string) Str::uuid(),
-            'kode' => '1102',
+            'kode' => '111',
             'nama' => 'Bank BCA',
             'jenis' => Coa::JENIS_AKTIVA_LANCAR,
             'kelompok' => 'debit',
@@ -245,7 +245,7 @@ class AccountingDashboardTest extends TestCase
         ]);
         $piutangLain = Coa::withoutGlobalScope('lembaga')->create([
             'id' => (string) Str::uuid(),
-            'kode' => '1105',
+            'kode' => '113',
             'nama' => 'Piutang Usaha',
             'jenis' => Coa::JENIS_AKTIVA_LANCAR,
             'kelompok' => 'debit',
@@ -272,7 +272,7 @@ class AccountingDashboardTest extends TestCase
 
     public function test_kpi_dibatasi_periode_yang_dipilih(): void
     {
-        $kas = $this->makeCoa('1101', 'Kas', Coa::JENIS_AKTIVA_LANCAR);
+        $kas = $this->makeCoa('112', 'Kas', Coa::JENIS_AKTIVA_LANCAR);
         $pendapatan = $this->makeCoa('4001', 'Pendapatan Jasa Akreditasi', Coa::JENIS_PENDAPATAN, 'kredit');
         $beban = $this->makeCoa('5001', 'Beban Honor Surveior', Coa::JENIS_BEBAN);
 
@@ -311,7 +311,7 @@ class AccountingDashboardTest extends TestCase
 
     public function test_periode_kosong_tidak_mengganggu_perilaku_lama(): void
     {
-        $kas = $this->makeCoa('1101', 'Kas', Coa::JENIS_AKTIVA_LANCAR);
+        $kas = $this->makeCoa('112', 'Kas', Coa::JENIS_AKTIVA_LANCAR);
         $pendapatan = $this->makeCoa('4001', 'Pendapatan Jasa Akreditasi', Coa::JENIS_PENDAPATAN, 'kredit');
 
         $this->makeJurnal($this->tanggalPeriodeBerjalan(), [

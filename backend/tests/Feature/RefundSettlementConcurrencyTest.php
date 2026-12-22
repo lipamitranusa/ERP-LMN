@@ -724,7 +724,7 @@ class RefundSettlementConcurrencyTest extends TestCase
 
     private function sisaPiutang(Invoice $invoice): string
     {
-        $coaPiutang = $this->coaAktif('1105');
+        $coaPiutang = $this->coaAktif('113');
 
         return app(InvoiceArService::class)->saldoPiutang(
             (string) session('lembaga_id'),

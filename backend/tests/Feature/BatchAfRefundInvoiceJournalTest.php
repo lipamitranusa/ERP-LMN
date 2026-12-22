@@ -105,14 +105,14 @@ class BatchAfRefundInvoiceJournalTest extends TestCase
         $kas = $details->first(fn ($d) => (float) $d->kredit > 0);
 
         $this->assertSame(
-            $this->coa('1105')->id,
+            $this->coa('113')->id,
             (string) $piutang->coa_id,
             'Akun yang didebit harus piutang usaha invoice yang sama.',
         );
         $this->assertSame(2_000_000.0, (float) $piutang->debit);
 
         $this->assertSame(
-            $this->coa('1102')->id,
+            $this->coa('111')->id,
             (string) $kas->coa_id,
             'Akun yang dikredit harus rekening kas/bank penerimaan invoice yang sama.',
         );
@@ -147,8 +147,8 @@ class BatchAfRefundInvoiceJournalTest extends TestCase
         );
 
         // Buku besar harus kalau: piutang kembali ber saldo debit.
-        $piutang = $this->coa('1105')->id;
-        $kas = $this->coa('1102')->id;
+        $piutang = $this->coa('113')->id;
+        $kas = $this->coa('111')->id;
 
         $saldoPiutang = (float) DB::table('jurnal_umum_detail')
             ->join('jurnal_umum', 'jurnal_umum.id', '=', 'jurnal_umum_detail.jurnal_umum_id')
@@ -298,7 +298,7 @@ class BatchAfRefundInvoiceJournalTest extends TestCase
 
         app(SettlementJournalService::class)->recordArBankMasuk(
             $invoice,
-            $this->coa('1102')->id,
+            $this->coa('111')->id,
             self::AKTOR,
             (string) $bukti->id,
         );

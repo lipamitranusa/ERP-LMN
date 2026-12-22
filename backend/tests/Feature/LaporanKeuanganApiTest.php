@@ -78,7 +78,7 @@ class LaporanKeuanganApiTest extends TestCase
 
     public function test_neraca_saldo_seimbang_dan_mencerminkan_mutasi_periode(): void
     {
-        $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), '1102', '4101', 5_000_000);
+        $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), '111', '601', 5_000_000);
 
         $res = $this->actingAsKeuangan()
             ->getJson('/api/keuangan/laporan/neraca-saldo?tahun='.now()->year.'&bulan='.now()->month)
@@ -95,7 +95,7 @@ class LaporanKeuanganApiTest extends TestCase
 
     public function test_neraca_saldo_periode_lain_kosong(): void
     {
-        $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), '1102', '4101', 5_000_000);
+        $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), '111', '601', 5_000_000);
 
         $res = $this->actingAsKeuangan()
             ->getJson('/api/keuangan/laporan/neraca-saldo?tahun='.now()->subYear()->year.'&bulan='.now()->month)
@@ -109,8 +109,8 @@ class LaporanKeuanganApiTest extends TestCase
     public function test_laba_rugi_menghitung_pendapatan_kurang_beban(): void
     {
         $tanggal = now()->startOfMonth()->addDay()->toDateString();
-        $this->makeJurnal($tanggal, '1102', '4101', 9_000_000);
-        $this->makeJurnal($tanggal, '5303', '1102', 4_000_000);
+        $this->makeJurnal($tanggal, '111', '601', 9_000_000);
+        $this->makeJurnal($tanggal, '710', '111', 4_000_000);
 
         $res = $this->actingAsKeuangan()
             ->getJson('/api/keuangan/laporan/laba-rugi?tahun='.now()->year.'&bulan='.now()->month)
@@ -127,8 +127,8 @@ class LaporanKeuanganApiTest extends TestCase
     public function test_laba_rugi_rugi_bila_beban_melebihi_pendapatan(): void
     {
         $tanggal = now()->startOfMonth()->addDay()->toDateString();
-        $this->makeJurnal($tanggal, '1102', '4101', 1_000_000);
-        $this->makeJurnal($tanggal, '5303', '1102', 3_000_000);
+        $this->makeJurnal($tanggal, '111', '601', 1_000_000);
+        $this->makeJurnal($tanggal, '710', '111', 3_000_000);
 
         $res = $this->actingAsKeuangan()
             ->getJson('/api/keuangan/laporan/laba-rugi?tahun='.now()->year.'&bulan='.now()->month)
@@ -142,8 +142,8 @@ class LaporanKeuanganApiTest extends TestCase
     public function test_arus_kas_mencerminkan_masuk_keluar_dan_cocok_dengan_buku_besar(): void
     {
         $tanggal = now()->startOfMonth()->addDay()->toDateString();
-        $this->makeJurnal($tanggal, '1102', '4101', 7_000_000);
-        $this->makeJurnal($tanggal, '5303', '1102', 2_000_000);
+        $this->makeJurnal($tanggal, '111', '601', 7_000_000);
+        $this->makeJurnal($tanggal, '710', '111', 2_000_000);
 
         $res = $this->actingAsKeuangan()
             ->getJson('/api/keuangan/laporan/arus-kas?tahun='.now()->year.'&bulan='.now()->month)
@@ -164,7 +164,7 @@ class LaporanKeuanganApiTest extends TestCase
 
     public function test_arus_kas_menampilkan_kas_awal_periode_berikutnya(): void
     {
-        $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), '1102', '4101', 7_000_000);
+        $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), '111', '601', 7_000_000);
 
         $res = $this->actingAsKeuangan()
             ->getJson('/api/keuangan/laporan/arus-kas?tahun='.now()->addMonth()->year.'&bulan='.now()->addMonth()->month)
@@ -179,8 +179,8 @@ class LaporanKeuanganApiTest extends TestCase
     public function test_endpoint_neraca_mengembalikan_aset_kewajiban_ekuitas_dan_selisih(): void
     {
         $tanggal = now()->startOfMonth()->addDay()->toDateString();
-        $this->makeJurnal($tanggal, '1102', '4101', 7_000_000);
-        $this->makeJurnal($tanggal, '5303', '1102', 2_000_000);
+        $this->makeJurnal($tanggal, '111', '601', 7_000_000);
+        $this->makeJurnal($tanggal, '710', '111', 2_000_000);
 
         $res = $this->actingAsKeuangan()
             ->getJson('/api/keuangan/laporan/neraca?tanggal='.now()->toDateString())
@@ -199,8 +199,8 @@ class LaporanKeuanganApiTest extends TestCase
     public function test_endpoint_rekonsiliasi_melaporkan_konsistensi_antar_laporan(): void
     {
         $tanggal = now()->startOfMonth()->addDay()->toDateString();
-        $this->makeJurnal($tanggal, '1102', '4101', 7_000_000);
-        $this->makeJurnal($tanggal, '5303', '1102', 2_000_000);
+        $this->makeJurnal($tanggal, '111', '601', 7_000_000);
+        $this->makeJurnal($tanggal, '710', '111', 2_000_000);
 
         $res = $this->actingAsKeuangan()
             ->getJson('/api/keuangan/laporan/rekonsiliasi?tahun='.now()->year.'&bulan='.now()->month)
@@ -230,7 +230,7 @@ class LaporanKeuanganApiTest extends TestCase
         // COA + jurnal milik lembaga lain — harus tidak masuk ke laporan.
         $coaLain = Coa::withoutGlobalScope('lembaga')
             ->where('lembaga_id', $lembagaLain)
-            ->where('kode', '1102')
+            ->where('kode', '111')
             ->firstOrFail();
 
         $jurnal = JurnalUmum::withoutGlobalScope('lembaga')->create([
@@ -269,7 +269,7 @@ class LaporanKeuanganApiTest extends TestCase
     public function test_endpoint_pratinjau_penutupan_tahun_hanya_membaca(): void
     {
         $tanggal = now()->startOfMonth()->addDay()->toDateString();
-        $this->makeJurnal($tanggal, '1102', '4101', 7_000_000);
+        $this->makeJurnal($tanggal, '111', '601', 7_000_000);
 
         $tahun = now()->year - 1;
 

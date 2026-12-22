@@ -121,7 +121,7 @@ class CustomerCreditAllocationTest extends TestCase
         $detail = $jurnal->details()->get()->keyBy('coa_id');
 
         $coaKewajiban = $this->coaAktif('2108');
-        $coaPiutang = $this->coaAktif('1105');
+        $coaPiutang = $this->coaAktif('113');
 
         $this->assertSame(
             '1000000.00',
@@ -149,7 +149,7 @@ class CustomerCreditAllocationTest extends TestCase
         [$pelangganId] = $this->pelangganDenganDana('3000000.00');
         [$invoice] = $this->makeInvoiceTerakru(5_000_000, '2026-03-10', $this->faskesPelanggan($pelangganId));
 
-        $piutangSebelum = $this->glNettoCoa($this->coaAktif('1105')->id);
+        $piutangSebelum = $this->glNettoCoa($this->coaAktif('113')->id);
         $kewajibanSebelum = $this->glNettoCoa($this->coaAktif('2108')->id);
 
         [$disetujui] = $this->reservasiDisetujui($staff, $manager, $pelangganId, $invoice);
@@ -158,7 +158,7 @@ class CustomerCreditAllocationTest extends TestCase
 
         $this->assertSame(
             Desimal::kurang($piutangSebelum, '1000000.00'),
-            $this->glNettoCoa($this->coaAktif('1105')->id),
+            $this->glNettoCoa($this->coaAktif('113')->id),
             'Saldo piutang invoice harus turun sebesar alokasi.'
         );
 
@@ -442,8 +442,8 @@ class CustomerCreditAllocationTest extends TestCase
             ->where('ref_id', $invoice->id)
             ->firstOrFail();
 
-        $coaPpn = $this->coaAktif('2104');
-        $coaPiutang = $this->coaAktif('1105');
+        $coaPpn = $this->coaAktif('308');
+        $coaPiutang = $this->coaAktif('113');
 
         // Jurnal pengakuan dengan pajak: Dr Piutang 6.000.000 /
         // Cr Pendapatan 5.000.000 / Cr Utang PPN 1.000.000.

@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\JurnalUmum;
 use App\Models\JurnalUmumDetail;
 use App\Models\KategoriJurnal;
+use App\Models\LedgerEntry;
 use App\Models\Lembaga;
 use App\Models\PembayaranHonor;
 use App\Services\LembagaResolver;
@@ -31,14 +32,14 @@ use Illuminate\Support\Str;
  *
  *   1. AR — BuktiPembayaran diterima
  *      Dr. Kas/Bank  (default_bank_coa)
- *      Cr. Piutang Usaha (1105)
+ *      Cr. Piutang Usaha Survei (113/114 - sesuai jenis faskes)
  *
  *   2. AP Honor — PembayaranHonor disetujui
- *      Dr. Utang Honor (2107)
+ *      Dr. Utang Honor (302/303/304 - sesuai peran honor)
  *      Cr. Kas/Bank  (default_bank_coa)
  *
  *   3. AP Pajak — HutangPajak ditandai dibayar (setor ke Ditjen Pajak)
- *      Dr. Utang PPh 21 (2102)
+ *      Dr. Utang PPh 21 (309)
  *      Cr. Kas/Bank   (default_bank_coa)
  *
  * Prinsip:
@@ -51,20 +52,28 @@ use Illuminate\Support\Str;
  *     sistem. Tidak dapat dihapus."). Cocok dengan sifat immutable
  *     settlement journal.
  *   - Akun Kas/Bank ditentukan dari Lembaga.default_bank_coa_id; bila
- *     NULL, fallback ke COA kode '1102' (Bank BCA) → '1101' (Kas).
+ *     NULL, fallback ke COA kode '111' (Kas Bank Mandiri) → '112' (Kas Kecil).
  */
 class SettlementJournalService
 {
     // ─── Konstanta COA yang dipakai ──────────────────────────────────────
-    public const COA_PIUTANG_USAHA = '1105';
+    // Master: Daftar Kode Akun LMN (QA/Daftar-Kode-Akun.xlsx).
+    public const COA_PIUTANG_USAHA = '113';
 
-    public const COA_UTANG_HONOR = '2107';
+    public const COA_UTANG_HONOR = '302';
 
-    public const COA_UTANG_PPH21 = '2102';
+    public const COA_UTANG_PPH21 = '309';
 
-    public const COA_KAS = '1101';
+    public const COA_KAS = '112';
 
-    public const COA_BANK_BCA = '1102';
+    public const COA_BANK_BCA = '111';
+
+    /** Akun utang honor per peran honor. */
+    public const COA_UTANG_HONOR_PERAN = [
+        LedgerEntry::TIPE_AP_HONOR_SURVEIOR => '302',
+        LedgerEntry::TIPE_AP_HONOR_REKOMENDATOR => '303',
+        LedgerEntry::TIPE_AP_HONOR_VERIFIKATOR => '304',
+    ];
 
     // ─── ref_type di JurnalUmum.ref_type (penanda settlement) ────────────
     public const REF_PIUTANG_SETTLEMENT = 'settlement_piutang';
@@ -82,7 +91,17 @@ class SettlementJournalService
         private ?JurnalRefService $jurnalRef = null,
         private ?TanggalTransaksiBankService $tanggalTransaksi = null,
         private ?CustomerCreditLockService $customerCreditLock = null,
+        private ?CoaAkunResolver $coaResolver = null,
     ) {}
+
+    /**
+     * Resolver akun — opsional supaya instance yang dibuat tanpa constructor
+     * (partial mock pada tes) tetap bisa dipakai.
+     */
+    private function resolver(): CoaAkunResolver
+    {
+        return $this->coaResolver ??= app(CoaAkunResolver::class);
+    }
 
     /**
      * Layanan kunci header kredit pelanggan.
@@ -154,7 +173,10 @@ class SettlementJournalService
         $lembagaId = $invoice?->siklus?->lembaga_id;
 
         $bankCoa = $this->resolveBankCoa($lembagaId, $bankCoaId);
-        $piutangCoa = $this->getCoaByKode(self::COA_PIUTANG_USAHA, $lembagaId);
+        $piutangCoa = $this->resolver()->piutangSurvey(
+            $this->resolver()->jenisFaskesDariInvoice($invoice),
+            $lembagaId,
+        ) ?? $this->getCoaByKode(self::COA_PIUTANG_USAHA, $lembagaId);
         if (! $bankCoa || ! $piutangCoa) {
             Log::warning('settlement.ar.skipped', [
                 'bukti_id' => $bukti->id,
@@ -372,8 +394,8 @@ class SettlementJournalService
 
         $lembagaId = $this->resolveLembagaIdFromPembayaran($pembayaran);
         $bankCoa = $this->resolveBankCoa($lembagaId, $bankCoaId);
-        $utangCoa = $this->getCoaByKode(self::COA_UTANG_HONOR, $lembagaId);
-        if (! $bankCoa || ! $utangCoa) {
+        $barisUtang = $this->barisUtangHonor($pembayaran, $lembagaId, $amount);
+        if (! $bankCoa || $barisUtang === []) {
             Log::warning('settlement.ap_honor.skipped', [
                 'pembayaran_id' => $pembayaran->id,
                 'reason' => 'COA bank atau utang honor tidak ditemukan',
@@ -394,10 +416,69 @@ class SettlementJournalService
             lembagaId: $lembagaId,
             userId: $userId ?? $pembayaran->disetujui_oleh,
             details: [
-                ['coa_id' => $utangCoa->id, 'debit' => $amount, 'kredit' => 0, 'keterangan' => 'Utang Honor — '.$pembayaran->nomor_pembayaran],
+                ...$barisUtang,
                 ['coa_id' => $bankCoa->id, 'debit' => 0, 'kredit' => $amount, 'keterangan' => 'Kas/Bank — '.$bankCoa->nama],
             ],
         );
+    }
+
+    /**
+     * Baris debit utang honor untuk satu pembayaran — **satu baris per peran**.
+     *
+     * Master memisahkan utang honor per peran (302-305). Pembayaran yang
+     * menanggung satu peran menghasilkan satu baris; pembayaran yang
+     * menanggung beberapa peran dipecah per peran supaya kewajiban yang
+     * dilunasi tercatat pada akun yang benar.
+     *
+     * Bila nominal per peran tidak bisa dipertahankan — detail pembayaran
+     * tidak ada, atau jumlah detail tidak sama dengan total pembayaran —
+     * satu akun utang honor default dipakai dan selisihnya dicatat di log.
+     * Jurnal yang gagal mencatat pelunasan lebih berbahaya daripada satu
+     * baris dengan akun default.
+     *
+     * @return array<int, array{coa_id: string, debit: float, kredit: float, keterangan: string}>
+     */
+    private function barisUtangHonor(PembayaranHonor $pembayaran, ?string $lembagaId, float $amount): array
+    {
+        $bagi = $this->resolver()->bagiHonorPerPeran($pembayaran);
+
+        if ($bagi === [] || abs(array_sum($bagi) - $amount) > 0.01) {
+            Log::warning('settlement.ap_honor.peran_tidak_jelas', [
+                'pembayaran_id' => $pembayaran->id,
+                'reason' => 'Nominal per peran honor tidak dapat dipertahankan',
+                'total_peran' => array_sum($bagi),
+                'total_pembayaran' => $amount,
+            ]);
+
+            $coa = $this->getCoaByKode(self::COA_UTANG_HONOR, $lembagaId);
+
+            return $coa ? [[
+                'coa_id' => $coa->id,
+                'debit' => $amount,
+                'kredit' => 0,
+                'keterangan' => $coa->nama.' — '.$pembayaran->nomor_pembayaran,
+            ]] : [];
+        }
+
+        $baris = [];
+
+        foreach ($bagi as $tipe => $nominal) {
+            $coa = $this->resolver()->utangHonor((string) $tipe, $lembagaId)
+                ?? $this->getCoaByKode(self::COA_UTANG_HONOR, $lembagaId);
+
+            if (! $coa) {
+                return [];
+            }
+
+            $baris[] = [
+                'coa_id' => $coa->id,
+                'debit' => (float) $nominal,
+                'kredit' => 0,
+                'keterangan' => $coa->nama.' — '.$pembayaran->nomor_pembayaran,
+            ];
+        }
+
+        return $baris;
     }
 
     /**
@@ -953,8 +1034,8 @@ class SettlementJournalService
      * Prioritas:
      *   1. Override eksplisit ($bankCoaId)
      *   2. Lembaga.default_bank_coa_id
-     *   3. Fallback: COA kode '1102' (Bank BCA)
-     *   4. Fallback akhir: COA kode '1101' (Kas)
+     *   3. Fallback: COA kode '111' (Kas Bank Mandiri)
+     *   4. Fallback akhir: COA kode '112' (Kas Kecil)
      *
      * Override eksplisit yang tidak bisa dipakai (tidak ada, tidak aktif,
      * atau milik lembaga lain) **ditolak**, bukan diganti diam-diam dengan
@@ -1006,26 +1087,12 @@ class SettlementJournalService
     }
 
     /**
-     * Lookup COA berdasarkan kode akuntansi (mis. '1105' = Piutang Usaha).
+     * Lookup COA berdasarkan kode akuntansi (mis. '309' = Utang PPh 21).
      * Prioritas: COA dengan lembaga_id yang match → fallback ke lembaga_id NULL.
      */
     public function getCoaByKode(string $kode, ?string $lembagaId): ?Coa
     {
-        // Lookup COA terkunci pada satu lembaga: COA lembaga lain tidak
-        // boleh dipakai walaupun kodenya sama. Master bersama
-        // (lembaga_id NULL) tetap boleh dipakai sebagai fallback.
-        $q = Coa::withoutGlobalScope('lembaga')
-            ->where('kode', $kode)
-            ->where('is_aktif', true);
-
-        if ($lembagaId) {
-            $coa = (clone $q)->where('lembaga_id', $lembagaId)->first();
-            if ($coa) {
-                return $coa;
-            }
-        }
-
-        return $q->whereNull('lembaga_id')->first();
+        return $this->resolver()->getCoaByKode($kode, $lembagaId);
     }
 
     /**

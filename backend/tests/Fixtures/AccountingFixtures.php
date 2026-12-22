@@ -145,16 +145,16 @@ trait AccountingFixtures
      */
     protected function makeStandardCoa(): void
     {
-        $this->makeCoa('1101', 'Kas Tunai', Coa::JENIS_AKTIVA_LANCAR, Coa::KELOMPOK_DEBIT);
-        $this->makeCoa('1102', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR, Coa::KELOMPOK_DEBIT);
-        $this->makeCoa('1105', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR, Coa::KELOMPOK_DEBIT);
-        $this->makeCoa('2102', 'Utang PPh 21', Coa::JENIS_KEWAJIBAN_LANCAR, Coa::KELOMPOK_KREDIT);
-        $this->makeCoa('2104', 'Utang PPN', Coa::JENIS_KEWAJIBAN_LANCAR, Coa::KELOMPOK_KREDIT);
-        $this->makeCoa('2107', 'Utang Honor', Coa::JENIS_KEWAJIBAN_LANCAR, Coa::KELOMPOK_KREDIT);
-        $this->makeCoa('4101', 'Pendapatan Survei Akreditasi', Coa::JENIS_PENDAPATAN, Coa::KELOMPOK_KREDIT);
-        $this->makeCoa('5101', 'Beban Honor Surveior', Coa::JENIS_BEBAN, Coa::KELOMPOK_DEBIT);
-        $this->makeCoa('5102', 'Beban Honor Verifikator', Coa::JENIS_BEBAN, Coa::KELOMPOK_DEBIT);
-        $this->makeCoa('5103', 'Beban Honor Rekomendator', Coa::JENIS_BEBAN, Coa::KELOMPOK_DEBIT);
+        $this->makeCoa('112', 'Kas Tunai', Coa::JENIS_AKTIVA_LANCAR, Coa::KELOMPOK_DEBIT);
+        $this->makeCoa('111', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR, Coa::KELOMPOK_DEBIT);
+        $this->makeCoa('113', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR, Coa::KELOMPOK_DEBIT);
+        $this->makeCoa('309', 'Utang PPh 21', Coa::JENIS_KEWAJIBAN_LANCAR, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('308', 'Utang PPN', Coa::JENIS_KEWAJIBAN_LANCAR, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('302', 'Utang Honor', Coa::JENIS_KEWAJIBAN_LANCAR, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('601', 'Pendapatan Survei Akreditasi', Coa::JENIS_PENDAPATAN, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('702', 'Beban Honor Surveior', Coa::JENIS_BEBAN, Coa::KELOMPOK_DEBIT);
+        $this->makeCoa('704', 'Beban Honor Verifikator', Coa::JENIS_BEBAN, Coa::KELOMPOK_DEBIT);
+        $this->makeCoa('703', 'Beban Honor Rekomendator', Coa::JENIS_BEBAN, Coa::KELOMPOK_DEBIT);
     }
 
     /**

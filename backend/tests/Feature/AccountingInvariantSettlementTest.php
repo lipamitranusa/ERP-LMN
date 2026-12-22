@@ -158,8 +158,8 @@ class AccountingInvariantSettlementTest extends TestCase
 
         $baris = $jurnal->details()->get();
 
-        $piutang = $baris->firstWhere('coa_id', $this->coa('1105')->id);
-        $pendapatan = $baris->firstWhere('coa_id', $this->coa('4101')->id);
+        $piutang = $baris->firstWhere('coa_id', $this->coa('113')->id);
+        $pendapatan = $baris->firstWhere('coa_id', $this->coa('601')->id);
 
         $this->assertNotNull($piutang);
         $this->assertNotNull($pendapatan);
@@ -188,8 +188,8 @@ class AccountingInvariantSettlementTest extends TestCase
         $this->assertSame('2026-03-20', $jurnal->tanggal->toDateString());
 
         $baris = $jurnal->details()->get();
-        $bank = $baris->firstWhere('coa_id', $this->coa('1102')->id);
-        $piutang = $baris->firstWhere('coa_id', $this->coa('1105')->id);
+        $bank = $baris->firstWhere('coa_id', $this->coa('111')->id);
+        $piutang = $baris->firstWhere('coa_id', $this->coa('113')->id);
 
         $this->assertNotNull($bank);
         $this->assertNotNull($piutang);
@@ -279,7 +279,7 @@ class AccountingInvariantSettlementTest extends TestCase
 
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('1105')->id),
+            $this->glNetto($this->coa('113')->id),
             0.01,
             'Saldo GL piutang usaha harus nol setelah invoice lunas.'
         );
@@ -313,7 +313,7 @@ class AccountingInvariantSettlementTest extends TestCase
 
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('1105')->id),
+            $this->glNetto($this->coa('113')->id),
             0.01,
             'Sebelum supersede, piutang usaha harus nol.'
         );
@@ -327,7 +327,7 @@ class AccountingInvariantSettlementTest extends TestCase
 
         $this->assertGreaterThanOrEqual(
             0.0,
-            $this->glNetto($this->coa('1105')->id),
+            $this->glNetto($this->coa('113')->id),
             'Saldo piutang usaha tidak boleh menjadi negatif setelah invoice superseded.'
         );
 
@@ -335,7 +335,7 @@ class AccountingInvariantSettlementTest extends TestCase
         // masuk dan tetap masuk.
         $this->assertEqualsWithDelta(
             5_000_000.0,
-            $this->glNetto($this->coa('1102')->id),
+            $this->glNetto($this->coa('111')->id),
             0.01,
             'Pembatalan invoice tidak boleh mengubah saldo kas.'
         );
@@ -343,7 +343,7 @@ class AccountingInvariantSettlementTest extends TestCase
         // Pendapatan yang pernah diakui harus kembali nol.
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('4101')->id),
+            $this->glNetto($this->coa('601')->id),
             0.01,
             'Pendapatan invoice yang dibatalkan tidak boleh tetap recognized.'
         );
@@ -378,7 +378,7 @@ class AccountingInvariantSettlementTest extends TestCase
         $this->assertEqualsWithDelta(5_000_000.0, (float) $header->saldo, 0.01);
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('1105')->id),
+            $this->glNetto($this->coa('113')->id),
             0.01,
             'Pembalikan pendapatan harus sesuai kas yang diterima, sehingga piutang kembali nol.'
         );
@@ -403,9 +403,9 @@ class AccountingInvariantSettlementTest extends TestCase
         $this->assertNotNull($jurnal, 'Jurnal akrual beban honor harus terbentuk.');
         $baris = $jurnal->details()->get();
 
-        $beban = $baris->firstWhere('coa_id', $this->coa('5101')->id);
-        $utangHonor = $baris->firstWhere('coa_id', $this->coa('2107')->id);
-        $utangPph = $baris->firstWhere('coa_id', $this->coa('2102')->id);
+        $beban = $baris->firstWhere('coa_id', $this->coa('702')->id);
+        $utangHonor = $baris->firstWhere('coa_id', $this->coa('302')->id);
+        $utangPph = $baris->firstWhere('coa_id', $this->coa('309')->id);
 
         $this->assertNotNull($beban);
         $this->assertNotNull($utangHonor);
@@ -432,8 +432,8 @@ class AccountingInvariantSettlementTest extends TestCase
         $this->assertNotNull($jurnal, 'Jurnal bank keluar honor harus terbentuk.');
         $baris = $jurnal->details()->get();
 
-        $utangHonor = $baris->firstWhere('coa_id', $this->coa('2107')->id);
-        $bank = $baris->firstWhere('coa_id', $this->coa('1102')->id);
+        $utangHonor = $baris->firstWhere('coa_id', $this->coa('302')->id);
+        $bank = $baris->firstWhere('coa_id', $this->coa('111')->id);
 
         $this->assertNotNull($utangHonor);
         $this->assertNotNull($bank);
@@ -479,7 +479,7 @@ class AccountingInvariantSettlementTest extends TestCase
 
         $this->assertEqualsWithDelta(
             950_000.0,
-            $this->glSaldoNormal($this->coa('2107')->id),
+            $this->glSaldoNormal($this->coa('302')->id),
             0.01,
             'Saldo utang honor harus kembali sesuai ledger entry yang belum dibayar.'
         );
@@ -488,7 +488,7 @@ class AccountingInvariantSettlementTest extends TestCase
         // pembatalan request pembayaran.
         $this->assertEqualsWithDelta(
             1_000_000.0,
-            $this->glSaldoNormal($this->coa('5101')->id),
+            $this->glSaldoNormal($this->coa('702')->id),
             0.01,
             'Beban honor harus tetap tercatat karena entitlement honor masih sah.'
         );
@@ -496,7 +496,7 @@ class AccountingInvariantSettlementTest extends TestCase
         // Kewajiban PPh 21 juga tetap tercatat, dan subledger-nya utuh.
         $this->assertEqualsWithDelta(
             50_000.0,
-            $this->glSaldoNormal($this->coa('2102')->id),
+            $this->glSaldoNormal($this->coa('309')->id),
             0.01,
             'Kewajiban PPh 21 harus tetap tercatat karena entitlement honor masih sah.'
         );
@@ -512,7 +512,7 @@ class AccountingInvariantSettlementTest extends TestCase
         // Tidak ada pergerakan kas dan tidak ada pembalikan akrual.
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glSaldoNormal($this->coa('1102')->id),
+            $this->glSaldoNormal($this->coa('111')->id),
             0.01,
             'Pembatalan request pembayaran tidak boleh menyentuh kas/bank.'
         );
@@ -554,8 +554,8 @@ class AccountingInvariantSettlementTest extends TestCase
 
         $result = $this->accounting()->createJurnal([
             'details' => [
-                ['coa_id' => $this->coa('1101')->id, 'debit' => 100_000, 'kredit' => 0],
-                ['coa_id' => $this->coa('4101')->id, 'debit' => 0, 'kredit' => 100_000],
+                ['coa_id' => $this->coa('112')->id, 'debit' => 100_000, 'kredit' => 0],
+                ['coa_id' => $this->coa('601')->id, 'debit' => 0, 'kredit' => 100_000],
             ],
             'tanggal' => '2026-03-10',
             'keterangan' => 'Uji TC-ACC-096',

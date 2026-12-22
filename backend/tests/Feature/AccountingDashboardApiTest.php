@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AkunPengguna;
+use App\Models\Coa;
 use App\Models\JurnalUmum;
 use App\Models\JurnalUmumDetail;
 use Database\Seeders\DatabaseSeeder;
@@ -33,21 +34,21 @@ class AccountingDashboardApiTest extends TestCase
     {
         $user = AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail();
 
-        $coaId = \App\Models\Coa::withoutGlobalScope('lembaga')
+        $coaId = Coa::withoutGlobalScope('lembaga')
             ->where('lembaga_id', $user->lembaga_id)
             ->where('jenis', $jenis)
             ->first()
             ->id;
 
-        $kasId = \App\Models\Coa::withoutGlobalScope('lembaga')
+        $kasId = Coa::withoutGlobalScope('lembaga')
             ->where('lembaga_id', $user->lembaga_id)
-            ->where('kode', '1101')
+            ->where('kode', '112')
             ->first()
             ->id;
 
         $jurnal = JurnalUmum::withoutGlobalScope('lembaga')->create([
             'id' => (string) Str::uuid(),
-            'nomor' => 'JU/API/' . Str::upper(Str::random(6)),
+            'nomor' => 'JU/API/'.Str::upper(Str::random(6)),
             'tanggal' => $tanggal,
             'keterangan' => 'Jurnal uji API',
             'total_debit' => $debit,
@@ -77,7 +78,7 @@ class AccountingDashboardApiTest extends TestCase
         $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), 9_000_000, 9_000_000, 'pendapatan');
 
         $res = $this->actingAsKeuangan()
-            ->getJson('/api/keuangan/accounting/dashboard?tahun=' . now()->year . '&bulan=' . now()->month)
+            ->getJson('/api/keuangan/accounting/dashboard?tahun='.now()->year.'&bulan='.now()->month)
             ->assertOk();
 
         $data = $res->json('data');
@@ -92,7 +93,7 @@ class AccountingDashboardApiTest extends TestCase
         $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), 9_000_000, 9_000_000, 'pendapatan');
 
         $res = $this->actingAsKeuangan()
-            ->getJson('/api/keuangan/accounting/dashboard?tahun=' . now()->subYear()->year . '&bulan=' . now()->month)
+            ->getJson('/api/keuangan/accounting/dashboard?tahun='.now()->subYear()->year.'&bulan='.now()->month)
             ->assertOk();
 
         $data = $res->json('data');
@@ -105,7 +106,7 @@ class AccountingDashboardApiTest extends TestCase
         $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), 9_000_000, 9_000_000, 'pendapatan');
 
         $res = $this->actingAsKeuangan()
-            ->getJson('/api/keuangan/accounting/dashboard?tahun=' . now()->year)
+            ->getJson('/api/keuangan/accounting/dashboard?tahun='.now()->year)
             ->assertOk();
 
         $data = $res->json('data');
@@ -119,7 +120,7 @@ class AccountingDashboardApiTest extends TestCase
 
         // Frontend mengirim `bulan=` (string kosong) untuk opsi "Semua Bulan".
         $res = $this->actingAsKeuangan()
-            ->getJson('/api/keuangan/accounting/dashboard?tahun=' . now()->year . '&bulan=')
+            ->getJson('/api/keuangan/accounting/dashboard?tahun='.now()->year.'&bulan=')
             ->assertOk();
 
         $data = $res->json('data');

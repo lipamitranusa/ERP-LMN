@@ -26,20 +26,20 @@ use Illuminate\Support\Str;
  * Pasangan jurnal yang dihasilkan:
  *
  *   1. Pendapatan (invoice terbit)
- *      Dr. Piutang Usaha (1105)
- *      Cr. Pendapatan (4101)
+ *      Dr. Piutang Usaha Survei (113/114 — sesuai jenis faskes)
+ *      Cr. Pendapatan Survei (601/602 — sesuai jenis faskes)
  *      → dilunasi oleh jurnal settlement BKM (Dr Bank / Cr Piutang).
  *
  *   2. Beban honor (honor terakru, Ledger Entry dibuat)
- *      Dr. Beban Honor Surveior/Verifikator/Rekomendator (5101/5102/5103)
- *      Cr. Utang Honor (2107)
- *      Cr. Utang PPh 21 (2102)
+ *      Dr. Beban Honor Surveior/Rekomendator/Verifikator (702/703/704)
+ *      Cr. Utang Honor Surveior/Rekomendator/Verifikator (302/303/304)
+ *      Cr. Utang PPh 21 (309)
  *      → dilunasi oleh jurnal settlement BKK (Dr Utang Honor / Cr Bank)
  *        dan BKK pajak (Dr Utang PPh 21 / Cr Bank).
  *
  *   3. Pembalik pendapatan (invoice superseded karena PKS direvisi)
- *      Dr. Pendapatan (4101)
- *      Cr. Piutang Usaha (1105)
+ *      Dr. Pendapatan (601/602)
+ *      Cr. Piutang Usaha Survei (113/114)
  *
  * Semua jurnal bersifat idempotent (ref_type + ref_id unik) dan memakai
  * kategori 'adjustment' — akrual bukan perpindahan kas, jadi tidak boleh
@@ -65,28 +65,46 @@ class AccrualJournalService
     public const REF_BEBAN_HONOR_REVERSAL = 'akrual_beban_honor_reversal';
 
     // ─── Kode COA yang dipakai ────────────────────────────────────────────
-    public const COA_PIUTANG_USAHA = '1105';
+    // Master: Daftar Kode Akun LMN (QA/Daftar-Kode-Akun.xlsx).
+    public const COA_PIUTANG_USAHA = '113';
 
-    public const COA_UTANG_HONOR = '2107';
+    public const COA_UTANG_HONOR = '302';
 
-    public const COA_UTANG_PPH21 = '2102';
+    public const COA_UTANG_PPH21 = '309';
 
-    public const COA_UTANG_PPN = '2104';
+    public const COA_UTANG_PPN = '308';
 
-    public const COA_PENDAPATAN = '4101';
+    public const COA_PENDAPATAN = '601';
 
     /** Akun beban honor per jenis ledger entry. */
     public const COA_BEBAN_HONOR = [
-        LedgerEntry::TIPE_AP_HONOR_SURVEIOR => '5101',
-        LedgerEntry::TIPE_AP_HONOR_VERIFIKATOR => '5102',
-        LedgerEntry::TIPE_AP_HONOR_REKOMENDATOR => '5103',
+        LedgerEntry::TIPE_AP_HONOR_SURVEIOR => '702',
+        LedgerEntry::TIPE_AP_HONOR_REKOMENDATOR => '703',
+        LedgerEntry::TIPE_AP_HONOR_VERIFIKATOR => '704',
+    ];
+
+    /** Akun utang honor per jenis ledger entry. */
+    public const COA_UTANG_HONOR_PERAN = [
+        LedgerEntry::TIPE_AP_HONOR_SURVEIOR => '302',
+        LedgerEntry::TIPE_AP_HONOR_REKOMENDATOR => '303',
+        LedgerEntry::TIPE_AP_HONOR_VERIFIKATOR => '304',
     ];
 
     public function __construct(
         private SettlementJournalService $journals,
         private PeriodeTutupService $periodeTutup,
         private HutangPajakService $hutangPajak,
+        private ?CoaAkunResolver $coaResolver = null,
     ) {}
+
+    /**
+     * Resolver akun — opsional supaya instance yang dibuat tanpa constructor
+     * (partial mock pada tes) tetap bisa dipakai.
+     */
+    private function resolver(): CoaAkunResolver
+    {
+        return $this->coaResolver ??= app(CoaAkunResolver::class);
+    }
 
     /**
      * Pengakuan pendapatan saat invoice diterbitkan.
@@ -113,7 +131,7 @@ class AccrualJournalService
             );
         }
 
-        [$piutang, $pendapatan] = $this->coaPendapatan($lembagaId);
+        [$piutang, $pendapatan] = $this->coaPendapatan($lembagaId, $invoice);
         if (! $piutang || ! $pendapatan) {
             // Kegagalan tidak boleh ditelan: invoice tanpa pengakuan
             // pendapatan membuat neraca saldo salah, dan pemanggil akan
@@ -127,7 +145,8 @@ class AccrualJournalService
 
             throw new JurnalAkrualException(
                 'Jurnal akrual pendapatan tidak dapat dibuat. '
-                .'Pastikan akun 1105 (Piutang Usaha) dan 4101 (Pendapatan) tersedia dan aktif untuk lembaga ini.'
+                .'Pastikan akun piutang usaha survei (113/114) dan pendapatan survei (601/602) '
+                .'tersedia dan aktif untuk lembaga ini.'
             );
         }
 
@@ -408,10 +427,11 @@ class AccrualJournalService
         $pph = (float) $entry->potongan_pph;
         $ppn = (float) $entry->potongan_ppn;
 
-        $kodeBeban = self::COA_BEBAN_HONOR[$entry->tipe] ?? null;
-        $beban = ($kodeBeban ? $this->journals->getCoaByKode($kodeBeban, $lembagaId) : null)
+        $kodeBeban = self::COA_BEBAN_HONOR[$entry->tipe] ?? MasterCoaDaftar::kodeBebanHonor($entry->tipe);
+        $beban = $this->journals->getCoaByKode($kodeBeban, $lembagaId)
             ?? $this->firstCoaByJenis(Coa::JENIS_BEBAN, $lembagaId);
-        $utangHonor = $this->journals->getCoaByKode(self::COA_UTANG_HONOR, $lembagaId);
+        $utangHonor = $this->resolver()->utangHonor($entry->tipe, $lembagaId)
+            ?? $this->journals->getCoaByKode(self::COA_UTANG_HONOR, $lembagaId);
 
         if (! $beban || ! $utangHonor) {
             Log::warning('akrual.beban_honor.gagal', [
@@ -423,7 +443,7 @@ class AccrualJournalService
 
             throw new JurnalAkrualException(
                 'Jurnal akrual beban honor tidak dapat dibuat. '
-                .'Pastikan akun beban honor dan 2107 (Utang Honor) tersedia dan aktif untuk lembaga ini.'
+                .'Pastikan akun beban honor dan utang honor (302-305) tersedia dan aktif untuk lembaga ini.'
             );
         }
 
@@ -446,7 +466,7 @@ class AccrualJournalService
 
                 throw new JurnalAkrualException(
                     'Jurnal akrual beban honor tidak dapat dibuat. '
-                    .'Pastikan akun 2102 (Utang PPh 21) tersedia dan aktif untuk lembaga ini.'
+                    .'Pastikan akun 309 (Utang PPh 21) tersedia dan aktif untuk lembaga ini.'
                 );
             }
             $details[] = [
@@ -465,7 +485,7 @@ class AccrualJournalService
 
                 throw new JurnalAkrualException(
                     'Jurnal akrual beban honor tidak dapat dibuat. '
-                    .'Pastikan akun 2104 (Utang PPN) tersedia dan aktif untuk lembaga ini.'
+                    .'Pastikan akun 308 (PPN Keluaran) tersedia dan aktif untuk lembaga ini.'
                 );
             }
             $details[] = [
@@ -516,7 +536,7 @@ class AccrualJournalService
      *     nomornya; pembalikan adalah jurnal baru;
      *   - tidak ada pergerakan kas. Entitlement yang dicabut belum pernah
      *     dibayar, jadi tidak ada yang perlu masuk atau keluar dari bank;
-     *   - jurnal akrual yang menyentuh kewajiban pajak (2102/2104) TIDAK
+     *   - jurnal akrual yang menyentuh kewajiban pajak (309/308) TIDAK
      *     boleh dibalik di sini: pembalikan pajak butuh policy pajak yang
      *     belum disetujui (ACC-17/49/50/53 pending).
      *
@@ -786,13 +806,18 @@ class AccrualJournalService
 
     /**
      * COA aktif pertama dengan jenis tertentu — fallback ketika kode
-     * standar (mis. 4101) tidak ada di lembaga tersebut.
+     * standar (mis. 702) tidak ada di lembaga tersebut.
+     *
+     * Akun kelompok (header) dan akun non-posting lain tidak pernah dipakai
+     * sebagai fallback: fallback harus pos buku besar, bukan pengelompokan
+     * laporan.
      */
     private function firstCoaByJenis(string $jenis, ?string $lembagaId): ?Coa
     {
         // Fallback jenis hanya boleh memakai akun lembaga sendiri atau
         // master bersama — akun lembaga lain tidak boleh dipakai.
-        $q = Coa::withoutGlobalScope('lembaga')->aktif()->where('jenis', $jenis);
+        $q = Coa::withoutGlobalScope('lembaga')->aktif()->where('jenis', $jenis)
+            ->whereNotIn('kode', MasterCoaDaftar::KODE_NON_POSTING);
 
         if ($lembagaId) {
             $coa = (clone $q)->where('lembaga_id', $lembagaId)->orderBy('kode')->first();
@@ -805,14 +830,22 @@ class AccrualJournalService
     }
 
     /**
-     * Pasangan akun piutang usaha & akun pendapatan.
+     * Pasangan akun piutang usaha survei & akun pendapatan survei.
+     *
+     * Kode piutang & pendapatan bergantung jenis faskes yang disurvei
+     * (puskesmas atau klinik), jadi invoice ikut dibawa ke resolusi akun.
      *
      * @return array{0: ?Coa, 1: ?Coa}
      */
-    private function coaPendapatan(?string $lembagaId): array
+    private function coaPendapatan(?string $lembagaId, ?Invoice $invoice = null): array
     {
-        $piutang = $this->journals->getCoaByKode(self::COA_PIUTANG_USAHA, $lembagaId);
-        $pendapatan = $this->journals->getCoaByKode(self::COA_PENDAPATAN, $lembagaId)
+        $jenisFaskes = $this->resolver()->jenisFaskesDariInvoice($invoice);
+
+        $piutang = $this->resolver()->piutangSurvey($jenisFaskes, $lembagaId)
+            ?? $this->journals->getCoaByKode(self::COA_PIUTANG_USAHA, $lembagaId);
+
+        $pendapatan = $this->resolver()->pendapatanSurvey($jenisFaskes, $lembagaId)
+            ?? $this->journals->getCoaByKode(self::COA_PENDAPATAN, $lembagaId)
             ?? $this->firstCoaByJenis(Coa::JENIS_PENDAPATAN, $lembagaId);
 
         return [$piutang, $pendapatan];

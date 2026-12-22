@@ -80,8 +80,8 @@ class CustomerCreditMonetaryCorrectionTest extends TestCase
         $this->assertNotNull($jurnal);
 
         $detail = $jurnal->details()->get()->keyBy('coa_id');
-        $coaPiutang = $this->coaAktif('1105');
-        $coaPendapatan = $this->coaAktif('4101');
+        $coaPiutang = $this->coaAktif('113');
+        $coaPendapatan = $this->coaAktif('601');
 
         $this->assertSame('1000000.00', (string) $detail[$coaPiutang->id]->debit);
         $this->assertSame('1000000.00', (string) $detail[$coaPendapatan->id]->kredit);
@@ -106,8 +106,8 @@ class CustomerCreditMonetaryCorrectionTest extends TestCase
         $this->assertSame('-1000000.00', $hasil['delta']);
 
         $detail = $hasil['jurnal']->details()->get()->keyBy('coa_id');
-        $coaPiutang = $this->coaAktif('1105');
-        $coaPendapatan = $this->coaAktif('4101');
+        $coaPiutang = $this->coaAktif('113');
+        $coaPendapatan = $this->coaAktif('601');
 
         $this->assertSame('1000000.00', (string) $detail[$coaPendapatan->id]->debit);
         $this->assertSame('1000000.00', (string) $detail[$coaPiutang->id]->kredit);
@@ -120,8 +120,8 @@ class CustomerCreditMonetaryCorrectionTest extends TestCase
         $staff = $this->makeStaff();
         [$invoice] = $this->makeInvoiceTerakru(5_000_000, '2026-03-10');
 
-        $coaPiutang = $this->coaAktif('1105');
-        $coaPendapatan = $this->coaAktif('4101');
+        $coaPiutang = $this->coaAktif('113');
+        $coaPendapatan = $this->coaAktif('601');
 
         $piutangSebelum = $this->glNettoCoa((string) $coaPiutang->id);
         $pendapatanSebelum = $this->glNettoCoa((string) $coaPendapatan->id);
@@ -486,8 +486,8 @@ class CustomerCreditMonetaryCorrectionTest extends TestCase
             ->where('ref_id', $invoice->id)
             ->firstOrFail();
 
-        $coaPpn = $this->coaAktif('2104');
-        $coaPiutang = $this->coaAktif('1105');
+        $coaPpn = $this->coaAktif('308');
+        $coaPiutang = $this->coaAktif('113');
 
         DB::table('jurnal_umum_detail')
             ->where('jurnal_umum_id', $akrual->id)

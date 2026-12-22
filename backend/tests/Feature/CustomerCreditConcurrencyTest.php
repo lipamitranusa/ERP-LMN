@@ -534,7 +534,7 @@ class CustomerCreditConcurrencyTest extends TestCase
         $eventId = (string) Str::uuid();
 
         $baris = function (string $nominal): array {
-            $coaPiutang = $this->coaAktif('1105');
+            $coaPiutang = $this->coaAktif('113');
             $coaKewajiban = $this->coaAktif('2108');
 
             return [
@@ -955,7 +955,7 @@ class CustomerCreditConcurrencyTest extends TestCase
 
     private function sisaPiutang(Invoice $invoice): string
     {
-        $coaPiutang = $this->coaAktif('1105');
+        $coaPiutang = $this->coaAktif('113');
 
         return app(InvoiceArService::class)->saldoPiutang(
             (string) session('lembaga_id'),

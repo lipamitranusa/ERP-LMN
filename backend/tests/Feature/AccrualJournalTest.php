@@ -6,12 +6,12 @@ use App\Models\Coa;
 use App\Models\Faskes;
 use App\Models\Invoice;
 use App\Models\JurnalUmum;
-use App\Models\Lembaga;
 use App\Models\LedgerEntry;
+use App\Models\Lembaga;
 use App\Models\Pks;
 use App\Models\SiklusAkreditasi;
-use App\Services\Keuangan\AccrualJournalService;
 use App\Services\Keuangan\AccountingService;
+use App\Services\Keuangan\AccrualJournalService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -26,6 +26,7 @@ class AccrualJournalTest extends TestCase
     use RefreshDatabase;
 
     private Lembaga $lembaga;
+
     private SiklusAkreditasi $siklus;
 
     protected function setUp(): void
@@ -45,7 +46,7 @@ class AccrualJournalTest extends TestCase
             'alamat' => 'Jl. Uji',
             'status' => 'Aktif',
             'telepon' => '081234567890',
-            'email' => Str::random(5) . '@example.com',
+            'email' => Str::random(5).'@example.com',
         ]);
 
         $this->siklus = SiklusAkreditasi::create([
@@ -59,14 +60,14 @@ class AccrualJournalTest extends TestCase
         ]);
 
         // COA yang dipakai jurnal akrual.
-        $this->makeCoa('1102', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
-        $this->makeCoa('1105', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
-        $this->makeCoa('2102', 'Utang PPh 21', Coa::JENIS_KEWAJIBAN_LANCAR, 'kredit');
-        $this->makeCoa('2107', 'Utang Honor', Coa::JENIS_KEWAJIBAN_LANCAR, 'kredit');
-        $this->makeCoa('4101', 'Pendapatan Survei Akreditasi', Coa::JENIS_PENDAPATAN, 'kredit');
-        $this->makeCoa('5101', 'Beban Honor Surveior', Coa::JENIS_BEBAN);
-        $this->makeCoa('5102', 'Beban Honor Verifikator', Coa::JENIS_BEBAN);
-        $this->makeCoa('5103', 'Beban Honor Rekomendator', Coa::JENIS_BEBAN);
+        $this->makeCoa('111', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
+        $this->makeCoa('113', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
+        $this->makeCoa('309', 'Utang PPh 21', Coa::JENIS_KEWAJIBAN_LANCAR, 'kredit');
+        $this->makeCoa('302', 'Utang Honor', Coa::JENIS_KEWAJIBAN_LANCAR, 'kredit');
+        $this->makeCoa('601', 'Pendapatan Survei Akreditasi', Coa::JENIS_PENDAPATAN, 'kredit');
+        $this->makeCoa('702', 'Beban Honor Surveior', Coa::JENIS_BEBAN);
+        $this->makeCoa('704', 'Beban Honor Verifikator', Coa::JENIS_BEBAN);
+        $this->makeCoa('703', 'Beban Honor Rekomendator', Coa::JENIS_BEBAN);
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
@@ -89,7 +90,7 @@ class AccrualJournalTest extends TestCase
         $pks = Pks::create([
             'id' => (string) Str::uuid(),
             'siklus_id' => $this->siklus->id,
-            'nomor_pks' => 'PKS/TEST/' . Str::upper(Str::random(6)),
+            'nomor_pks' => 'PKS/TEST/'.Str::upper(Str::random(6)),
             'dibuat_oleh' => null,
             'status' => Pks::STATUS_DISETUJUI,
             'tanggal_disetujui' => now()->subDays(5)->toDateString(),
@@ -99,7 +100,7 @@ class AccrualJournalTest extends TestCase
             'id' => (string) Str::uuid(),
             'pks_id' => $pks->id,
             'siklus_id' => $this->siklus->id,
-            'nomor_invoice' => 'INV/TEST/' . Str::upper(Str::random(6)),
+            'nomor_invoice' => 'INV/TEST/'.Str::upper(Str::random(6)),
             'total_tagihan' => $total,
             'status' => Invoice::STATUS_BELUM_BAYAR,
             'diterbitkan_pada' => now()->startOfMonth()->addDays(2),
@@ -127,7 +128,7 @@ class AccrualJournalTest extends TestCase
     }
 
     /**
-     * @return array<string, array{debit: float, kredit: float}>  debit/kredit per kode COA
+     * @return array<string, array{debit: float, kredit: float}> debit/kredit per kode COA
      */
     private function ringkasanJurnal(JurnalUmum $jurnal): array
     {
@@ -139,6 +140,7 @@ class AccrualJournalTest extends TestCase
                 'kredit' => ($result[$kode]['kredit'] ?? 0) + (float) $d->kredit,
             ];
         }
+
         return $result;
     }
 
@@ -154,8 +156,8 @@ class AccrualJournalTest extends TestCase
         $this->assertEquals(AccrualJournalService::REF_PENDAPATAN_INVOICE, $jurnal->ref_type);
 
         $ringkas = $this->ringkasanJurnal($jurnal->fresh(['details.coa']));
-        $this->assertEqualsWithDelta(5_000_000, $ringkas['1105']['debit'], 0.01);
-        $this->assertEqualsWithDelta(5_000_000, $ringkas['4101']['kredit'], 0.01);
+        $this->assertEqualsWithDelta(5_000_000, $ringkas['113']['debit'], 0.01);
+        $this->assertEqualsWithDelta(5_000_000, $ringkas['601']['kredit'], 0.01);
         $this->assertEqualsWithDelta(5_000_000, $jurnal->total_debit, 0.01);
         $this->assertEqualsWithDelta(5_000_000, $jurnal->total_kredit, 0.01);
     }
@@ -181,8 +183,8 @@ class AccrualJournalTest extends TestCase
 
         $this->assertNotNull($pembalik);
         $ringkas = $this->ringkasanJurnal($pembalik->fresh(['details.coa']));
-        $this->assertEqualsWithDelta(5_000_000, $ringkas['4101']['debit'], 0.01);
-        $this->assertEqualsWithDelta(5_000_000, $ringkas['1105']['kredit'], 0.01);
+        $this->assertEqualsWithDelta(5_000_000, $ringkas['601']['debit'], 0.01);
+        $this->assertEqualsWithDelta(5_000_000, $ringkas['113']['kredit'], 0.01);
     }
 
     // ─── Beban honor ────────────────────────────────────────────────────────
@@ -196,9 +198,9 @@ class AccrualJournalTest extends TestCase
         $this->assertNotNull($jurnal);
         $ringkas = $this->ringkasanJurnal($jurnal->fresh(['details.coa']));
 
-        $this->assertEqualsWithDelta(1_000_000, $ringkas['5101']['debit'], 0.01);
-        $this->assertEqualsWithDelta(975_000, $ringkas['2107']['kredit'], 0.01);
-        $this->assertEqualsWithDelta(25_000, $ringkas['2102']['kredit'], 0.01);
+        $this->assertEqualsWithDelta(1_000_000, $ringkas['702']['debit'], 0.01);
+        $this->assertEqualsWithDelta(975_000, $ringkas['302']['kredit'], 0.01);
+        $this->assertEqualsWithDelta(25_000, $ringkas['309']['kredit'], 0.01);
         $this->assertTrue($jurnal->isBalanced());
     }
 
@@ -210,13 +212,13 @@ class AccrualJournalTest extends TestCase
             $this->makeHonorEntry(LedgerEntry::TIPE_AP_HONOR_VERIFIKATOR, 500_000, 12_500)
         );
         $ringkas = $this->ringkasanJurnal($verifikator->fresh(['details.coa']));
-        $this->assertArrayHasKey('5102', $ringkas);
+        $this->assertArrayHasKey('704', $ringkas);
 
         $rekomendator = $svc->recordBebanHonor(
             $this->makeHonorEntry(LedgerEntry::TIPE_AP_HONOR_REKOMENDATOR, 500_000, 12_500)
         );
         $ringkas = $this->ringkasanJurnal($rekomendator->fresh(['details.coa']));
-        $this->assertArrayHasKey('5103', $ringkas);
+        $this->assertArrayHasKey('703', $ringkas);
     }
 
     public function test_jurnal_beban_honor_idempotent(): void

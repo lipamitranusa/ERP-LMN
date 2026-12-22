@@ -104,7 +104,7 @@ class CustomerCreditRefundAccountingTest extends TestCase
 
         // Debit di akun kewajiban kredit pelanggan, kredit di kas/bank.
         $coaKewajiban = $this->coaAktif('2108');
-        $coaBank = $this->coaAktif('1102');
+        $coaBank = $this->coaAktif('111');
 
         $barisKewajiban = $baris->firstWhere('coa_id', $coaKewajiban->id);
         $this->assertNotNull($barisKewajiban, 'Jurnal harus menyentuh akun kewajiban kredit pelanggan.');
@@ -158,7 +158,7 @@ class CustomerCreditRefundAccountingTest extends TestCase
             'Kelebihan bayar harus tercatat sebagai kewajiban 1.000.000.'
         );
 
-        $piutangSebelum = $this->glNettoCoa($this->coaAktif('1105')->id);
+        $piutangSebelum = $this->glNettoCoa($this->coaAktif('113')->id);
 
         $reservasi = $this->reservasiRefundDisetujui($pelangganId, $invoice, '1000000.00');
         $this->reservasiService()->eksekusi($this->eksektorLain(), $this->lembagaId, $reservasi);
@@ -175,7 +175,7 @@ class CustomerCreditRefundAccountingTest extends TestCase
         );
 
         $this->assertTrue(
-            Desimal::samaDengan($this->glNettoCoa($this->coaAktif('1105')->id), $piutangSebelum),
+            Desimal::samaDengan($this->glNettoCoa($this->coaAktif('113')->id), $piutangSebelum),
             'Pengembalian dana tidak boleh mengubah saldo piutang.'
         );
     }
@@ -184,13 +184,13 @@ class CustomerCreditRefundAccountingTest extends TestCase
     {
         [$pelangganId, , $invoice] = $this->siapkanKelebihanBayar();
 
-        $pendapatanSebelum = $this->glNettoCoa($this->coaAktif('4101')->id);
+        $pendapatanSebelum = $this->glNettoCoa($this->coaAktif('601')->id);
 
         $reservasi = $this->reservasiRefundDisetujui($pelangganId, $invoice, '1000000.00');
         $this->reservasiService()->eksekusi($this->eksektorLain(), $this->lembagaId, $reservasi);
 
         $this->assertTrue(
-            Desimal::samaDengan($this->glNettoCoa($this->coaAktif('4101')->id), $pendapatanSebelum),
+            Desimal::samaDengan($this->glNettoCoa($this->coaAktif('601')->id), $pendapatanSebelum),
             'Pengembalian dana tidak boleh mengubah pengakuan pendapatan.'
         );
     }
@@ -309,7 +309,7 @@ class CustomerCreditRefundAccountingTest extends TestCase
         // Tidak ada akun kas/bank yang bisa dipakai.
         Coa::withoutGlobalScope('lembaga')
             ->where('lembaga_id', $this->lembagaId)
-            ->whereIn('kode', ['1101', '1102'])
+            ->whereIn('kode', ['112', '111'])
             ->update(['is_aktif' => false]);
 
         $ditolak = null;

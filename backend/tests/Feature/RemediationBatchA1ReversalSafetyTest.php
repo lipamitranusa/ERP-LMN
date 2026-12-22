@@ -260,8 +260,8 @@ class RemediationBatchA1ReversalSafetyTest extends TestCase
 
         $hasil = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coaTerdaftar('1101')->id, 100_000, 0),
-                $this->detailBaris($this->coaTerdaftar('4101')->id, 0, 100_000),
+                $this->detailBaris($this->coaTerdaftar('112')->id, 100_000, 0),
+                $this->detailBaris($this->coaTerdaftar('601')->id, 0, 100_000),
             ],
             'tanggal' => self::TANGGAL_ASAL,
             'keterangan' => 'Uji A.1-04 — posting saat periode ditutup',
@@ -301,7 +301,7 @@ class RemediationBatchA1ReversalSafetyTest extends TestCase
         // lagi bisa dibuat.
         Coa::withoutGlobalScope('lembaga')
             ->where('lembaga_id', session('lembaga_id'))
-            ->whereIn('kode', ['1105', '4101'])
+            ->whereIn('kode', ['113', '601'])
             ->update(['is_aktif' => false]);
 
         try {
@@ -398,17 +398,17 @@ class RemediationBatchA1ReversalSafetyTest extends TestCase
         // dibuat versi milik lembaga lain yang aktif.
         Coa::withoutGlobalScope('lembaga')
             ->where('lembaga_id', $lembagaA->id)
-            ->whereIn('kode', ['1105', '4101'])
+            ->whereIn('kode', ['113', '601'])
             ->update(['is_aktif' => false]);
 
         $lembagaB = Lembaga::create(['id' => (string) Str::uuid(), 'nama' => 'Lembaga A.1-08 B']);
-        foreach (['1105' => 'Piutang Usaha B', '4101' => 'Pendapatan B'] as $kode => $nama) {
+        foreach (['113' => 'Piutang Usaha B', '601' => 'Pendapatan B'] as $kode => $nama) {
             Coa::create([
                 'id' => (string) Str::uuid(),
                 'kode' => $kode,
                 'nama' => $nama,
-                'jenis' => $kode === '1105' ? Coa::JENIS_AKTIVA_LANCAR : Coa::JENIS_PENDAPATAN,
-                'kelompok' => $kode === '1105' ? Coa::KELOMPOK_DEBIT : Coa::KELOMPOK_KREDIT,
+                'jenis' => $kode === '113' ? Coa::JENIS_AKTIVA_LANCAR : Coa::JENIS_PENDAPATAN,
+                'kelompok' => $kode === '113' ? Coa::KELOMPOK_DEBIT : Coa::KELOMPOK_KREDIT,
                 'is_aktif' => true,
                 'urutan' => 0,
                 'lembaga_id' => $lembagaB->id,
@@ -443,8 +443,8 @@ class RemediationBatchA1ReversalSafetyTest extends TestCase
 
         $hasil = $this->accounting()->createJurnal([
             'details' => [
-                $this->detailBaris($this->coaTerdaftar('1101')->id, 100_000, 0),
-                $this->detailBaris($this->coaTerdaftar('4101')->id, 0, 100_000),
+                $this->detailBaris($this->coaTerdaftar('112')->id, 100_000, 0),
+                $this->detailBaris($this->coaTerdaftar('601')->id, 0, 100_000),
             ],
             'tanggal' => self::TANGGAL_ASAL,
             'keterangan' => 'Uji A.1-09 — jurnal yang akan dihapus',

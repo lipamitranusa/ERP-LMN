@@ -48,8 +48,8 @@ class LaporanNeracaTest extends TestCase
 
         // Akun ekuitas — fixture COA standar sengaja tidak menyertakan
         // akun modal karena pemetaannya ke laba ditahan belum disetujui.
-        $this->makeCoa('3101', 'Modal Saham', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
-        $this->makeCoa('3102', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('500', 'Modal Saham', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('501', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
     }
 
     private function coa(string $kode): Coa
@@ -103,7 +103,7 @@ class LaporanNeracaTest extends TestCase
             'lembaga_id' => $lembagaId,
         ]);
 
-        foreach ([['1101', $nominal, 0], ['4101', 0, $nominal]] as [$kode, $debit, $kredit]) {
+        foreach ([['112', $nominal, 0], ['601', 0, $nominal]] as [$kode, $debit, $kredit]) {
             $coa = Coa::withoutGlobalScope('lembaga')
                 ->where('lembaga_id', $lembagaId)
                 ->where('kode', $kode)
@@ -144,9 +144,9 @@ class LaporanNeracaTest extends TestCase
     public function test_neraca_seimbang_dan_lengkap_untuk_buku_besar_yang_seimbang(): void
     {
         // Modal 10.000.000, pendapatan 6.000.000, beban 4.000.000.
-        $this->buatJurnal('2026-03-10', [['1101', 10_000_000, 0], ['3101', 0, 10_000_000]]);
-        $this->buatJurnal('2026-03-11', [['1101', 6_000_000, 0], ['4101', 0, 6_000_000]]);
-        $this->buatJurnal('2026-03-12', [['5101', 4_000_000, 0], ['1101', 0, 4_000_000]]);
+        $this->buatJurnal('2026-03-10', [['112', 10_000_000, 0], ['500', 0, 10_000_000]]);
+        $this->buatJurnal('2026-03-11', [['112', 6_000_000, 0], ['601', 0, 6_000_000]]);
+        $this->buatJurnal('2026-03-12', [['702', 4_000_000, 0], ['112', 0, 4_000_000]]);
 
         $neraca = $this->neraca(['tanggal' => '2026-03-31']);
 
@@ -168,12 +168,12 @@ class LaporanNeracaTest extends TestCase
     {
         // "Piutang Usaha" (1105) dipakai sebagai akun kontra: bersaldo
         // kredit. Saldo aset harus berkurang, bukan dipaksa positif.
-        $this->buatJurnal('2026-03-10', [['1101', 5_000_000, 0], ['4101', 0, 5_000_000]]);
-        $this->buatJurnal('2026-03-11', [['4101', 1_000_000, 0], ['1105', 0, 1_000_000]]);
+        $this->buatJurnal('2026-03-10', [['112', 5_000_000, 0], ['601', 0, 5_000_000]]);
+        $this->buatJurnal('2026-03-11', [['601', 1_000_000, 0], ['113', 0, 1_000_000]]);
 
         $neraca = $this->neraca(['tanggal' => '2026-03-31']);
 
-        $kontra = collect($neraca['aset']['items'])->firstWhere('kode', '1105');
+        $kontra = collect($neraca['aset']['items'])->firstWhere('kode', '113');
 
         $this->assertNotNull($kontra, 'Akun kontra harus tetap muncul di laporan.');
         $this->assertEqualsWithDelta(-1_000_000, (float) $kontra['saldo'], 0.01);
@@ -189,8 +189,8 @@ class LaporanNeracaTest extends TestCase
     {
         $this->makeCoa('1999', 'Akun Tanpa Pemetaan', 'lainnya', Coa::KELOMPOK_DEBIT);
 
-        $this->buatJurnal('2026-03-10', [['1101', 5_000_000, 0], ['4101', 0, 5_000_000]]);
-        $this->buatJurnal('2026-03-11', [['1999', 2_000_000, 0], ['1101', 0, 2_000_000]]);
+        $this->buatJurnal('2026-03-10', [['112', 5_000_000, 0], ['601', 0, 5_000_000]]);
+        $this->buatJurnal('2026-03-11', [['1999', 2_000_000, 0], ['112', 0, 2_000_000]]);
 
         $neraca = $this->neraca(['tanggal' => '2026-03-31']);
 
@@ -208,9 +208,9 @@ class LaporanNeracaTest extends TestCase
 
     public function test_neraca_beracuan_tanggal_menyertakan_hari_yang_sama_dan_mengecualikan_mutasi_nanti(): void
     {
-        $this->buatJurnal('2026-03-10', [['1101', 3_000_000, 0], ['4101', 0, 3_000_000]]);
-        $this->buatJurnal('2026-03-31', [['1101', 2_000_000, 0], ['4101', 0, 2_000_000]]);
-        $this->buatJurnal('2026-04-01', [['1101', 9_000_000, 0], ['4101', 0, 9_000_000]]);
+        $this->buatJurnal('2026-03-10', [['112', 3_000_000, 0], ['601', 0, 3_000_000]]);
+        $this->buatJurnal('2026-03-31', [['112', 2_000_000, 0], ['601', 0, 2_000_000]]);
+        $this->buatJurnal('2026-04-01', [['112', 9_000_000, 0], ['601', 0, 9_000_000]]);
 
         $neraca = $this->neraca(['tanggal' => '2026-03-31']);
 
@@ -220,8 +220,8 @@ class LaporanNeracaTest extends TestCase
 
     public function test_neraca_memisahkan_sisa_hasil_tahun_sebelum_yang_belum_ditutup(): void
     {
-        $this->buatJurnal('2025-12-20', [['1101', 5_000_000, 0], ['4101', 0, 5_000_000]]);
-        $this->buatJurnal('2026-03-10', [['1101', 1_000_000, 0], ['4101', 0, 1_000_000]]);
+        $this->buatJurnal('2025-12-20', [['112', 5_000_000, 0], ['601', 0, 5_000_000]]);
+        $this->buatJurnal('2026-03-10', [['112', 1_000_000, 0], ['601', 0, 1_000_000]]);
 
         $neraca = $this->neraca(['tanggal' => '2026-03-31']);
 
@@ -239,15 +239,15 @@ class LaporanNeracaTest extends TestCase
 
     public function test_neraca_hanya_menampilkan_mutasi_lembaga_aktif(): void
     {
-        $this->buatJurnal('2026-03-10', [['1101', 3_000_000, 0], ['4101', 0, 3_000_000]]);
+        $this->buatJurnal('2026-03-10', [['112', 3_000_000, 0], ['601', 0, 3_000_000]]);
 
         $lembagaLain = Lembaga::create([
             'id' => (string) Str::uuid(),
             'nama' => 'Lembaga Lain Uji Neraca',
         ]);
 
-        $this->makeCoaLembaga($lembagaLain->id, '1101', 'Kas Tunai', Coa::JENIS_AKTIVA_LANCAR, Coa::KELOMPOK_DEBIT);
-        $this->makeCoaLembaga($lembagaLain->id, '4101', 'Pendapatan', Coa::JENIS_PENDAPATAN, Coa::KELOMPOK_KREDIT);
+        $this->makeCoaLembaga($lembagaLain->id, '112', 'Kas Tunai', Coa::JENIS_AKTIVA_LANCAR, Coa::KELOMPOK_DEBIT);
+        $this->makeCoaLembaga($lembagaLain->id, '601', 'Pendapatan', Coa::JENIS_PENDAPATAN, Coa::KELOMPOK_KREDIT);
 
         $this->buatJurnalLembagaLain($lembagaLain->id, '2026-03-10', 7_000_000);
 
@@ -259,14 +259,14 @@ class LaporanNeracaTest extends TestCase
 
     public function test_neraca_memasukkan_akun_nonaktif_yang_pernah_bermutasi(): void
     {
-        $this->buatJurnal('2026-03-10', [['1101', 4_000_000, 0], ['4101', 0, 4_000_000]]);
+        $this->buatJurnal('2026-03-10', [['112', 4_000_000, 0], ['601', 0, 4_000_000]]);
 
-        $kas = $this->coa('1101');
+        $kas = $this->coa('112');
         $kas->forceFill(['is_aktif' => false])->save();
 
         $neraca = $this->neraca(['tanggal' => '2026-03-31']);
 
-        $baris = collect($neraca['aset']['items'])->firstWhere('kode', '1101');
+        $baris = collect($neraca['aset']['items'])->firstWhere('kode', '112');
 
         $this->assertNotNull($baris, 'Akun nonaktif yang pernah bermutasi harus tetap dilaporkan.');
         $this->assertFalse($baris['is_aktif']);
@@ -275,7 +275,7 @@ class LaporanNeracaTest extends TestCase
 
     public function test_neraca_gagal_tanpa_konteks_lembaga(): void
     {
-        $this->buatJurnal('2026-03-10', [['1101', 1_000_000, 0], ['4101', 0, 1_000_000]]);
+        $this->buatJurnal('2026-03-10', [['112', 1_000_000, 0], ['601', 0, 1_000_000]]);
 
         session()->forget('lembaga_id');
 
@@ -286,8 +286,8 @@ class LaporanNeracaTest extends TestCase
 
     public function test_neraca_tidak_membulatkan_satu_sen(): void
     {
-        $this->buatJurnal('2026-03-10', [['1101', 100.10, 0], ['4101', 0, 100.10]]);
-        $this->buatJurnal('2026-03-11', [['1101', 200.20, 0], ['4101', 0, 200.20]]);
+        $this->buatJurnal('2026-03-10', [['112', 100.10, 0], ['601', 0, 100.10]]);
+        $this->buatJurnal('2026-03-11', [['112', 200.20, 0], ['601', 0, 200.20]]);
 
         $neraca = $this->neraca(['tanggal' => '2026-03-31']);
 

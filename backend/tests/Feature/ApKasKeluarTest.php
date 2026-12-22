@@ -165,8 +165,8 @@ class ApKasKeluarTest extends TestCase
 
         $details = $jurnal->details()->with('coa')->get();
 
-        $debit = $details->firstWhere('coa.kode', '2107');
-        $kredit = $details->firstWhere('coa.kode', '1102');
+        $debit = $details->firstWhere('coa.kode', '302');
+        $kredit = $details->firstWhere('coa.kode', '111');
 
         $this->assertNotNull($debit, 'Detail debit harus akun 2107 (Utang Honor).');
         $this->assertNotNull($kredit, 'Detail kredit harus akun 1102 (Bank BCA).');

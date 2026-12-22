@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Collection;
  * jadi selama ini sumber yang bisa dibuktikan hanya dua:
  *
  *   1. `lembaga.default_bank_coa_id` — penunjuk eksplisit milik lembaga.
- *   2. Konvensi kode 1101-1104 — warisan, **hanya** untuk akun milik
+ *   2. Konvensi kode kas/bank master — warisan, **hanya** untuk akun milik
  *      lembaga itu sendiri, dan **diumumkan** sebagai keterbatasan pada
  *      laporan arus kas.
  *
@@ -31,7 +31,7 @@ use Illuminate\Database\Eloquent\Collection;
 class AkunKasService
 {
     /** Kode kas/bank warisan — sumber klasifikasi sementara, bukan fallback global. */
-    public const KODE_KAS_BANK_WARISAN = ['1101', '1102', '1103', '1104'];
+    public const KODE_KAS_BANK_WARISAN = ['111', '112'];
 
     public const SUMBER_TENANT_EKSLISIT = 'tenant_eksplisit';
 

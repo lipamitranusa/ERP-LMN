@@ -71,9 +71,9 @@ for ($i = 0; $i < $jumlah; $i++) {
     try {
         if ($mode === 'post') {
             $kas = Coa::withoutGlobalScope('lembaga')
-                ->where('lembaga_id', $tenantId)->where('kode', '1101')->first();
+                ->where('lembaga_id', $tenantId)->where('kode', '112')->first();
             $pendapatan = Coa::withoutGlobalScope('lembaga')
-                ->where('lembaga_id', $tenantId)->where('kode', '4101')->first();
+                ->where('lembaga_id', $tenantId)->where('kode', '601')->first();
 
             $hasil = app(AccountingService::class)->createJurnal([
                 'details' => [
@@ -126,9 +126,9 @@ for ($i = 0; $i < $jumlah; $i++) {
                 ]);
 
                 $kas = Coa::withoutGlobalScope('lembaga')
-                    ->where('lembaga_id', $tenantId)->where('kode', '1101')->first();
+                    ->where('lembaga_id', $tenantId)->where('kode', '112')->first();
                 $pendapatan = Coa::withoutGlobalScope('lembaga')
-                    ->where('lembaga_id', $tenantId)->where('kode', '4101')->first();
+                    ->where('lembaga_id', $tenantId)->where('kode', '601')->first();
 
                 foreach ([[$kas->id, 100000, 0], [$pendapatan->id, 0, 100000]] as [$coaId, $debit, $kredit]) {
                     JurnalUmumDetail::create([

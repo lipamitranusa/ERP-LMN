@@ -103,7 +103,7 @@ class PeriodeTutupApiTest extends TestCase
             'lembaga_id' => $user->lembaga_id,
         ]);
 
-        foreach ([['1102', $nominal, 0], ['4101', 0, $nominal]] as [$kode, $debit, $kredit]) {
+        foreach ([['111', $nominal, 0], ['601', 0, $nominal]] as [$kode, $debit, $kredit]) {
             JurnalUmumDetail::withoutGlobalScope('lembaga')->create([
                 'id' => (string) Str::uuid(),
                 'jurnal_umum_id' => $jurnal->id,
@@ -134,7 +134,7 @@ class PeriodeTutupApiTest extends TestCase
             'lembaga_id' => $user->lembaga_id,
         ]);
 
-        foreach ([['1102', 1_000_000, 0], ['4101', 0, 500_000]] as [$kode, $debit, $kredit]) {
+        foreach ([['111', 1_000_000, 0], ['601', 0, 500_000]] as [$kode, $debit, $kredit]) {
             JurnalUmumDetail::withoutGlobalScope('lembaga')->create([
                 'id' => (string) Str::uuid(),
                 'jurnal_umum_id' => $jurnal->id,
@@ -156,8 +156,8 @@ class PeriodeTutupApiTest extends TestCase
             'tanggal' => $tanggal->toDateString(),
             'keterangan' => 'Jurnal uji tutup buku',
             'details' => [
-                ['coa_id' => $this->coaId('1102'), 'debit' => 1_000_000, 'kredit' => 0],
-                ['coa_id' => $this->coaId('4101'), 'debit' => 0, 'kredit' => 1_000_000],
+                ['coa_id' => $this->coaId('111'), 'debit' => 1_000_000, 'kredit' => 0],
+                ['coa_id' => $this->coaId('601'), 'debit' => 0, 'kredit' => 1_000_000],
             ],
             'userId' => $this->user()->id,
         ]);
@@ -379,8 +379,8 @@ class PeriodeTutupApiTest extends TestCase
                 'tanggal' => $periode->addDay()->toDateString(),
                 'keterangan' => 'Jurnal pada periode tertutup',
                 'details' => [
-                    ['coa_id' => $this->coaId('1102'), 'debit' => 1_000_000, 'kredit' => 0],
-                    ['coa_id' => $this->coaId('4101'), 'debit' => 0, 'kredit' => 1_000_000],
+                    ['coa_id' => $this->coaId('111'), 'debit' => 1_000_000, 'kredit' => 0],
+                    ['coa_id' => $this->coaId('601'), 'debit' => 0, 'kredit' => 1_000_000],
                 ],
             ])
             ->assertStatus(422)

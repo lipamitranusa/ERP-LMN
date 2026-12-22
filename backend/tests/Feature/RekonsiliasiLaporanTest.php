@@ -44,8 +44,8 @@ class RekonsiliasiLaporanTest extends TestCase
         $this->makeLembaga();
         $this->makeAkunPengguna(self::AKTOR);
         $this->makeStandardCoa();
-        $this->makeCoa('3101', 'Modal Saham', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
-        $this->makeCoa('3102', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('500', 'Modal Saham', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
+        $this->makeCoa('501', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT);
     }
 
     private function coa(string $kode): Coa
@@ -84,9 +84,9 @@ class RekonsiliasiLaporanTest extends TestCase
 
     public function test_tc_acc_087_laba_rugi_sama_dengan_pendapatan_dikurangi_beban(): void
     {
-        $this->buatJurnal('2026-03-10', [['1101', 6_000_000, 0], ['4101', 0, 6_000_000]]);
-        $this->buatJurnal('2026-03-12', [['5101', 4_000_000, 0], ['1101', 0, 4_000_000]]);
-        $this->buatJurnal('2026-04-05', [['5102', 1_000_000, 0], ['1101', 0, 1_000_000]]);
+        $this->buatJurnal('2026-03-10', [['112', 6_000_000, 0], ['601', 0, 6_000_000]]);
+        $this->buatJurnal('2026-03-12', [['702', 4_000_000, 0], ['112', 0, 4_000_000]]);
+        $this->buatJurnal('2026-04-05', [['704', 1_000_000, 0], ['112', 0, 1_000_000]]);
 
         $laporan = app(LaporanKeuanganService::class)
             ->labaRugi(['tahun' => 2026, 'bulan' => 3]);
@@ -124,16 +124,16 @@ class RekonsiliasiLaporanTest extends TestCase
 
     public function test_tc_acc_088_laba_rugi_ytd_memasukkan_akun_yang_dinonaktifkan(): void
     {
-        $this->buatJurnal('2026-03-10', [['1101', 6_000_000, 0], ['4101', 0, 6_000_000]]);
-        $this->buatJurnal('2026-03-12', [['5101', 4_000_000, 0], ['1101', 0, 4_000_000]]);
+        $this->buatJurnal('2026-03-10', [['112', 6_000_000, 0], ['601', 0, 6_000_000]]);
+        $this->buatJurnal('2026-03-12', [['702', 4_000_000, 0], ['112', 0, 4_000_000]]);
 
-        $pendapatan = $this->coa('4101');
+        $pendapatan = $this->coa('601');
         $pendapatan->forceFill(['is_aktif' => false])->save();
 
         $laporan = app(LaporanKeuanganService::class)
             ->labaRugi(['tahun' => 2026, 'bulan' => 3]);
 
-        $item = collect($laporan['pendapatan']['items'])->firstWhere('kode', '4101');
+        $item = collect($laporan['pendapatan']['items'])->firstWhere('kode', '601');
 
         $this->assertNotNull($item, 'Akun nonaktif yang pernah bermutasi harus tetap masuk laporan laba rugi.');
         $this->assertEqualsWithDelta(6_000_000, (float) $item['nilai_ytd'], 0.01);
@@ -142,9 +142,9 @@ class RekonsiliasiLaporanTest extends TestCase
 
     public function test_tc_acc_094_laporan_konsisten_dengan_neraca_saldo(): void
     {
-        $this->buatJurnal('2026-03-10', [['1101', 10_000_000, 0], ['3101', 0, 10_000_000]]);
-        $this->buatJurnal('2026-03-11', [['1101', 6_000_000, 0], ['4101', 0, 6_000_000]]);
-        $this->buatJurnal('2026-03-12', [['5101', 4_000_000, 0], ['1101', 0, 4_000_000]]);
+        $this->buatJurnal('2026-03-10', [['112', 10_000_000, 0], ['500', 0, 10_000_000]]);
+        $this->buatJurnal('2026-03-11', [['112', 6_000_000, 0], ['601', 0, 6_000_000]]);
+        $this->buatJurnal('2026-03-12', [['702', 4_000_000, 0], ['112', 0, 4_000_000]]);
 
         $hasil = $this->rekonsiliasi(['tahun' => 2026, 'bulan' => 3]);
 
@@ -162,7 +162,7 @@ class RekonsiliasiLaporanTest extends TestCase
         $neracaSaldo = app(LaporanKeuanganService::class)
             ->neracaSaldo(['tahun' => 2026, 'bulan' => 3]);
 
-        $kasTB = collect($neracaSaldo['akun'])->firstWhere('kode', '1101');
+        $kasTB = collect($neracaSaldo['akun'])->firstWhere('kode', '112');
 
         $this->assertNotNull($kasTB);
         $this->assertEqualsWithDelta(12_000_000, (float) $kasTB['saldo_akhir_debit'], 0.01);
@@ -191,7 +191,7 @@ class RekonsiliasiLaporanTest extends TestCase
         $jurnal->details()->create([
             'id' => (string) Str::uuid(),
             'jurnal_umum_id' => $jurnal->id,
-            'coa_id' => $this->coa('1101')->id,
+            'coa_id' => $this->coa('112')->id,
             'debit' => 1_000_000,
             'kredit' => 0,
         ]);
@@ -199,7 +199,7 @@ class RekonsiliasiLaporanTest extends TestCase
         $jurnal->details()->create([
             'id' => (string) Str::uuid(),
             'jurnal_umum_id' => $jurnal->id,
-            'coa_id' => $this->coa('4101')->id,
+            'coa_id' => $this->coa('601')->id,
             'debit' => 0,
             'kredit' => 900_000,
         ]);
@@ -223,8 +223,8 @@ class RekonsiliasiLaporanTest extends TestCase
 
     public function test_rekonsiliasi_tetap_konsisten_setelah_penutupan_tahunan(): void
     {
-        $this->buatJurnal('2025-11-10', [['1101', 6_000_000, 0], ['4101', 0, 6_000_000]]);
-        $this->buatJurnal('2025-11-12', [['5101', 4_000_000, 0], ['1101', 0, 4_000_000]]);
+        $this->buatJurnal('2025-11-10', [['112', 6_000_000, 0], ['601', 0, 6_000_000]]);
+        $this->buatJurnal('2025-11-12', [['702', 4_000_000, 0], ['112', 0, 4_000_000]]);
 
         app(PeriodeTutupService::class)->tutup(2025, 11, self::AKTOR, 'Tutup bulanan.');
 
@@ -234,7 +234,7 @@ class RekonsiliasiLaporanTest extends TestCase
             'periode_akhir' => '2025-12-31',
             'tanggal' => '2025-12-31',
             'userId' => self::AKTOR,
-            'pemetaan_ekuitas' => [$this->coa('3102')->id => 2_000_000],
+            'pemetaan_ekuitas' => [$this->coa('501')->id => 2_000_000],
         ]);
 
         $this->assertTrue($tutup['success'], (string) ($tutup['error'] ?? ''));

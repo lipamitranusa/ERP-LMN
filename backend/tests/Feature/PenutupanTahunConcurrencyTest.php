@@ -71,11 +71,11 @@ class PenutupanTahunConcurrencyTest extends TestCase
         $this->makeAkunPengguna(self::USER_ID);
         $this->makeStandardCoa();
 
-        $this->coaModal = $this->makeCoa('3102', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT)->id;
+        $this->coaModal = $this->makeCoa('501', 'Laba Ditahan', Coa::JENIS_MODAL, Coa::KELOMPOK_KREDIT)->id;
 
         // Pendapatan 6.000.000, beban 4.000.000 → hasil 2.000.000.
-        $this->buatJurnal('2025-11-10', [['1101', 6_000_000, 0], ['4101', 0, 6_000_000]]);
-        $this->buatJurnal('2025-11-12', [['5101', 4_000_000, 0], ['1101', 0, 4_000_000]]);
+        $this->buatJurnal('2025-11-10', [['112', 6_000_000, 0], ['601', 0, 6_000_000]]);
+        $this->buatJurnal('2025-11-12', [['702', 4_000_000, 0], ['112', 0, 4_000_000]]);
 
         // November ditutup supaya blokir "bulan sebelumnya belum ditutup"
         // tidak menutupi hasil balapan.
@@ -198,8 +198,8 @@ class PenutupanTahunConcurrencyTest extends TestCase
         $payloadPost = $this->payloadSkenario('post_jurnal', self::USER_ID, [
             'tanggal' => self::TANGGAL_POST,
             'details' => [
-                ['coa_id' => $this->coa('1101')->id, 'debit' => 500_000, 'kredit' => 0, 'keterangan' => 'Uji'],
-                ['coa_id' => $this->coa('2107')->id, 'debit' => 0, 'kredit' => 500_000, 'keterangan' => 'Uji'],
+                ['coa_id' => $this->coa('112')->id, 'debit' => 500_000, 'kredit' => 0, 'keterangan' => 'Uji'],
+                ['coa_id' => $this->coa('302')->id, 'debit' => 0, 'kredit' => 500_000, 'keterangan' => 'Uji'],
             ],
         ]);
 

@@ -108,9 +108,9 @@ class HonorAccountingConcurrencyTest extends TestCase
         );
 
         // Delta akun: beban 0, utang honor 0, bank tidak bergerak.
-        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('5101')->id), 0.01);
-        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('2107')->id), 0.01);
-        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('1102')->id), 0.01);
+        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('702')->id), 0.01);
+        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('302')->id), 0.01);
+        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('111')->id), 0.01);
 
         $entry->refresh();
         $this->assertSame(LedgerEntry::STATUS_DIBATALKAN, $entry->status_pembayaran);
@@ -166,9 +166,9 @@ class HonorAccountingConcurrencyTest extends TestCase
         );
 
         // Akrual asli tetap utuh: beban dan utang honor tidak berubah.
-        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('5101')->id), 0.01);
-        $this->assertEqualsWithDelta(-1_000_000.0, $this->glNetto($this->coa('2107')->id), 0.01);
-        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('1102')->id), 0.01);
+        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('702')->id), 0.01);
+        $this->assertEqualsWithDelta(-1_000_000.0, $this->glNetto($this->coa('302')->id), 0.01);
+        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('111')->id), 0.01);
 
         $entry->refresh();
         $this->assertNotSame(LedgerEntry::STATUS_DIBATALKAN, $entry->status_pembayaran);
@@ -213,9 +213,9 @@ class HonorAccountingConcurrencyTest extends TestCase
         );
 
         // Akrual asli tetap utuh dan bank tidak bergerak.
-        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('5101')->id), 0.01);
-        $this->assertEqualsWithDelta(-1_000_000.0, $this->glNetto($this->coa('2107')->id), 0.01);
-        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('1102')->id), 0.01);
+        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('702')->id), 0.01);
+        $this->assertEqualsWithDelta(-1_000_000.0, $this->glNetto($this->coa('302')->id), 0.01);
+        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('111')->id), 0.01);
 
         $entry->refresh();
         $this->assertSame(LedgerEntry::STATUS_BELUM_DIBAYAR, $entry->status_pembayaran);

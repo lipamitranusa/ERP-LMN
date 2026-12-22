@@ -64,7 +64,7 @@ class TaxRecognitionIntegrityTest extends TestCase
 
         $kredit = (string) DB::table('jurnal_umum_detail')
             ->join('jurnal_umum', 'jurnal_umum.id', '=', 'jurnal_umum_detail.jurnal_umum_id')
-            ->where('jurnal_umum_detail.coa_id', $this->coa('2102')->id)
+            ->where('jurnal_umum_detail.coa_id', $this->coa('309')->id)
             ->value('kredit');
 
         $this->assertSame('50000.00', $kredit, 'PPh 21 harus dikreditkan ke akun 2102.');
@@ -189,7 +189,7 @@ class TaxRecognitionIntegrityTest extends TestCase
         );
 
         // GL dan subledger harus tetap sama setelah penyambungan.
-        $gl = $this->glSaldoNormal($this->coa('2102')->id);
+        $gl = $this->glSaldoNormal($this->coa('309')->id);
         $subledger = (float) DB::table('hutang_pajak')
             ->where('status', HutangPajak::STATUS_BELUM_DIBAYAR)
             ->sum('jumlah_pajak');
@@ -241,7 +241,7 @@ class TaxRecognitionIntegrityTest extends TestCase
         // Tenant aktif sekarang adalah B.
         $this->assertSame($lembagaB->id, session('lembaga_id'));
 
-        $glB = $this->glSaldoNormal($this->coa('2102')->id);
+        $glB = $this->glSaldoNormal($this->coa('309')->id);
 
         $this->assertEqualsWithDelta(90_000.0, $glB, 0.01, 'GL harus hanya memuat kewajiban lembaga B.');
 
@@ -277,7 +277,7 @@ class TaxRecognitionIntegrityTest extends TestCase
 
         $kredit = (string) DB::table('jurnal_umum_detail')
             ->join('jurnal_umum', 'jurnal_umum.id', '=', 'jurnal_umum_detail.jurnal_umum_id')
-            ->where('jurnal_umum_detail.coa_id', $this->coa('2102')->id)
+            ->where('jurnal_umum_detail.coa_id', $this->coa('309')->id)
             ->value('kredit');
 
         $subledger = (string) DB::table('hutang_pajak')->value('jumlah_pajak');

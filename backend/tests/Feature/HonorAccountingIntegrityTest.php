@@ -93,9 +93,9 @@ class HonorAccountingIntegrityTest extends TestCase
         $this->assertNotNull($jurnalAsli, 'Jurnal akrual honor harus terbentuk.');
 
         // Sebelum pembatalan: beban 1.000.000, utang honor 1.000.000.
-        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('5101')->id), 0.01);
-        $this->assertEqualsWithDelta(-1_000_000.0, $this->glNetto($this->coa('2107')->id), 0.01);
-        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('1102')->id), 0.01);
+        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('702')->id), 0.01);
+        $this->assertEqualsWithDelta(-1_000_000.0, $this->glNetto($this->coa('302')->id), 0.01);
+        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('111')->id), 0.01);
 
         $hasil = $this->entitlement()->cancelEntitlement($entry, self::AKTOR_UJI, 'Penerima tidak memenuhi syarat');
 
@@ -105,19 +105,19 @@ class HonorAccountingIntegrityTest extends TestCase
         // bergerak sama sekali.
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('5101')->id),
+            $this->glNetto($this->coa('702')->id),
             0.01,
             'Beban honor harus kembali nol setelah pembatalan entitlement.'
         );
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('2107')->id),
+            $this->glNetto($this->coa('302')->id),
             0.01,
             'Utang honor harus kembali nol setelah pembatalan entitlement.'
         );
         $this->assertEqualsWithDelta(
             0.0,
-            $this->glNetto($this->coa('1102')->id),
+            $this->glNetto($this->coa('111')->id),
             0.01,
             'Pembatalan entitlement tidak boleh menyentuh kas/bank.'
         );
@@ -132,8 +132,8 @@ class HonorAccountingIntegrityTest extends TestCase
         $this->assertNotSame($jurnalAsli->nomor, $pembalik->nomor, 'Nomor jurnal asli tidak boleh dipakai ulang.');
 
         $baris = $pembalik->details()->get();
-        $bebanPembalik = $baris->firstWhere('coa_id', $this->coa('5101')->id);
-        $utangPembalik = $baris->firstWhere('coa_id', $this->coa('2107')->id);
+        $bebanPembalik = $baris->firstWhere('coa_id', $this->coa('702')->id);
+        $utangPembalik = $baris->firstWhere('coa_id', $this->coa('302')->id);
         $this->assertEqualsWithDelta(0.0, (float) $bebanPembalik->debit, 0.01);
         $this->assertEqualsWithDelta(1_000_000.0, (float) $bebanPembalik->kredit, 0.01);
         $this->assertEqualsWithDelta(1_000_000.0, (float) $utangPembalik->debit, 0.01);
@@ -200,7 +200,7 @@ class HonorAccountingIntegrityTest extends TestCase
             'Hanya boleh ada satu jurnal pembalik untuk satu entitlement.'
         );
 
-        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('5101')->id), 0.01);
+        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('702')->id), 0.01);
     }
 
     public function test_pembatalan_entitlement_berpajak_ditolak_dan_gl_tidak_berubah(): void
@@ -219,9 +219,9 @@ class HonorAccountingIntegrityTest extends TestCase
         $this->assertStringContainsString('pajak', strtolower((string) $hasil['error']));
 
         // Semua state tetap seperti semula.
-        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('5101')->id), 0.01);
-        $this->assertEqualsWithDelta(-950_000.0, $this->glNetto($this->coa('2107')->id), 0.01);
-        $this->assertEqualsWithDelta(-50_000.0, $this->glNetto($this->coa('2102')->id), 0.01);
+        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('702')->id), 0.01);
+        $this->assertEqualsWithDelta(-950_000.0, $this->glNetto($this->coa('302')->id), 0.01);
+        $this->assertEqualsWithDelta(-50_000.0, $this->glNetto($this->coa('309')->id), 0.01);
 
         $entry->refresh();
         $this->assertSame(LedgerEntry::STATUS_BELUM_DIBAYAR, $entry->status_pembayaran);
@@ -242,7 +242,7 @@ class HonorAccountingIntegrityTest extends TestCase
         $hasil = $this->entitlement()->cancelEntitlement($entry, self::AKTOR_UJI, 'Batal');
 
         $this->assertFalse($hasil['success']);
-        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('5101')->id), 0.01);
+        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('702')->id), 0.01);
         $entry->refresh();
         $this->assertSame(LedgerEntry::STATUS_LUNAS, $entry->status_pembayaran);
     }
@@ -290,7 +290,7 @@ class HonorAccountingIntegrityTest extends TestCase
         $hasil = $this->entitlement()->cancelEntitlement($entry, self::AKTOR_UJI, 'Batal');
 
         $this->assertFalse($hasil['success'], 'Koreksi periode tertutup harus ditolak.');
-        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('5101')->id), 0.01);
+        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('702')->id), 0.01);
         $this->assertSame(
             0,
             JurnalUmum::withoutGlobalScope('lembaga')
@@ -342,10 +342,10 @@ class HonorAccountingIntegrityTest extends TestCase
         $this->assertSame(LedgerEntry::STATUS_BELUM_DIBAYAR, $entry->status_pembayaran);
 
         // Entitlement masih sah → beban, utang honor, dan pajak tetap berdiri.
-        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('5101')->id), 0.01);
-        $this->assertEqualsWithDelta(-950_000.0, $this->glNetto($this->coa('2107')->id), 0.01);
-        $this->assertEqualsWithDelta(-50_000.0, $this->glNetto($this->coa('2102')->id), 0.01);
-        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('1102')->id), 0.01);
+        $this->assertEqualsWithDelta(1_000_000.0, $this->glNetto($this->coa('702')->id), 0.01);
+        $this->assertEqualsWithDelta(-950_000.0, $this->glNetto($this->coa('302')->id), 0.01);
+        $this->assertEqualsWithDelta(-50_000.0, $this->glNetto($this->coa('309')->id), 0.01);
+        $this->assertEqualsWithDelta(0.0, $this->glNetto($this->coa('111')->id), 0.01);
 
         // Tidak ada jurnal pembalik akrual.
         $this->assertSame(
@@ -365,7 +365,7 @@ class HonorAccountingIntegrityTest extends TestCase
         app(ApHonorService::class)->approvePayment($pembayaran->id, self::AKTOR_UJI);
         app(SettlementJournalService::class)->recordApHonorSettlement($pembayaran, null, self::AKTOR_UJI);
 
-        $saldoBankSebelum = $this->glNetto($this->coa('1102')->id);
+        $saldoBankSebelum = $this->glNetto($this->coa('111')->id);
 
         $hasil = app(ApHonorService::class)->cancelPayment($pembayaran->id, self::AKTOR_UJI, 'Salah bayar');
 
@@ -383,7 +383,7 @@ class HonorAccountingIntegrityTest extends TestCase
 
         $this->assertEqualsWithDelta(
             $saldoBankSebelum,
-            $this->glNetto($this->coa('1102')->id),
+            $this->glNetto($this->coa('111')->id),
             0.01,
             'Kas/bank tidak boleh bergerak saat pembatalan ditolak.'
         );

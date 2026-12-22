@@ -133,7 +133,7 @@ class LaporanArusKasIntegritasTest extends TestCase
     {
         // Dr Bank BCA 10.000.000 / Cr Kas Tunai 10.000.000 — uang pindah
         // tempat, tidak masuk dan tidak keluar dari entitas.
-        $this->buatJurnal([['1102', 10_000_000, 0], ['1101', 0, 10_000_000]]);
+        $this->buatJurnal([['111', 10_000_000, 0], ['112', 0, 10_000_000]]);
 
         $data = $this->arusKas();
 
@@ -154,9 +154,9 @@ class LaporanArusKasIntegritasTest extends TestCase
         // Dr Bank 99 / Dr Beban 1 / Cr Kas 100 — 99 perpindahan internal,
         // 1 biaya bank yang benar-benar keluar.
         $this->buatJurnal([
-            ['1102', 99, 0],
-            ['5101', 1, 0],
-            ['1101', 0, 100],
+            ['111', 99, 0],
+            ['702', 1, 0],
+            ['112', 0, 100],
         ]);
 
         $data = $this->arusKas();
@@ -174,7 +174,7 @@ class LaporanArusKasIntegritasTest extends TestCase
     public function test_perpindahan_kas_tanpa_lawan_dilaporkan_terpisah_dan_tidak_dipaksa_nol(): void
     {
         // Jurnal tidak seimbang: kas masuk 100 tanpa pasangan non-kas.
-        $this->buatJurnalMentah([['1101', 100, 0]], '2026-03-10');
+        $this->buatJurnalMentah([['112', 100, 0]], '2026-03-10');
 
         $data = $this->arusKas();
 
@@ -190,7 +190,7 @@ class LaporanArusKasIntegritasTest extends TestCase
     {
         $this->makeCoa('1999', 'Akun Tanpa Pemetaan', 'lainnya', Coa::KELOMPOK_KREDIT);
 
-        $this->buatJurnal([['1101', 100, 0], ['1999', 0, 100]]);
+        $this->buatJurnal([['112', 100, 0], ['1999', 0, 100]]);
 
         $data = $this->arusKas();
 
@@ -203,8 +203,8 @@ class LaporanArusKasIntegritasTest extends TestCase
 
     public function test_penerimaan_dan_pembayaran_biasa_masuk_aktivitas_yang_tepat(): void
     {
-        $this->buatJurnal([['1101', 7_000_000, 0], ['4101', 0, 7_000_000]]);
-        $this->buatJurnal([['5101', 2_000_000, 0], ['1101', 0, 2_000_000]]);
+        $this->buatJurnal([['112', 7_000_000, 0], ['601', 0, 7_000_000]]);
+        $this->buatJurnal([['702', 2_000_000, 0], ['112', 0, 2_000_000]]);
 
         $data = $this->arusKas();
 
@@ -221,8 +221,8 @@ class LaporanArusKasIntegritasTest extends TestCase
     {
         // Satu penerimaan 5.000.000 dan satu pembayaran 5.000.000 di jurnal
         // berbeda — keduanya harus tetap terlihat di aktivitasnya.
-        $this->buatJurnal([['1101', 5_000_000, 0], ['4101', 0, 5_000_000]], '2026-03-10');
-        $this->buatJurnal([['5101', 5_000_000, 0], ['1101', 0, 5_000_000]], '2026-03-20');
+        $this->buatJurnal([['112', 5_000_000, 0], ['601', 0, 5_000_000]], '2026-03-10');
+        $this->buatJurnal([['702', 5_000_000, 0], ['112', 0, 5_000_000]], '2026-03-20');
 
         $data = $this->arusKas();
 
@@ -238,7 +238,7 @@ class LaporanArusKasIntegritasTest extends TestCase
     public function test_jurnal_penutup_tidak_menghasilkan_arus_kas(): void
     {
         $this->buatJurnalMentah(
-            [['1101', 100, 0], ['4101', 0, 100]],
+            [['112', 100, 0], ['601', 0, 100]],
             '2026-03-31',
             'jurnal_penutup_tahun'
         );
@@ -252,8 +252,8 @@ class LaporanArusKasIntegritasTest extends TestCase
 
     public function test_mutasi_setelah_periode_tidak_masuk_periode_laporan(): void
     {
-        $this->buatJurnal([['1101', 3_000_000, 0], ['4101', 0, 3_000_000]], '2026-03-10');
-        $this->buatJurnal([['1101', 9_000_000, 0], ['4101', 0, 9_000_000]], '2026-04-05');
+        $this->buatJurnal([['112', 3_000_000, 0], ['601', 0, 3_000_000]], '2026-03-10');
+        $this->buatJurnal([['112', 9_000_000, 0], ['601', 0, 9_000_000]], '2026-04-05');
 
         $data = $this->arusKas();
 
@@ -263,7 +263,7 @@ class LaporanArusKasIntegritasTest extends TestCase
 
     public function test_mutasi_lembaga_lain_tidak_masuk_arus_kas(): void
     {
-        $this->buatJurnal([['1101', 3_000_000, 0], ['4101', 0, 3_000_000]]);
+        $this->buatJurnal([['112', 3_000_000, 0], ['601', 0, 3_000_000]]);
 
         $lembagaLain = Lembaga::create([
             'id' => (string) Str::uuid(),
@@ -281,7 +281,7 @@ class LaporanArusKasIntegritasTest extends TestCase
             'lembaga_id' => $lembagaLain->id,
         ]);
 
-        foreach ([['1101', 7_000_000, 0], ['4101', 0, 7_000_000]] as [$kode, $debit, $kredit]) {
+        foreach ([['112', 7_000_000, 0], ['601', 0, 7_000_000]] as [$kode, $debit, $kredit]) {
             $coa = Coa::withoutGlobalScope('lembaga')
                 ->where('lembaga_id', $lembagaLain->id)
                 ->where('kode', $kode)

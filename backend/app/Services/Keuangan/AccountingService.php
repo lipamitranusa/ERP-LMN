@@ -32,13 +32,13 @@ use Illuminate\Support\Str;
 class AccountingService
 {
     /**
-     * Kode akun kas & bank warisan (1101 Kas, 1102-1104 Bank).
+     * Kode akun kas & bank warisan (111 Kas Bank Mandiri, 112 Kas Kecil).
      *
      * @deprecated Gunakan {@see AkunKasService::KODE_KAS_BANK_WARISAN}. Konvensi
      *             ini bukan pemetaan eksplisit per lembaga dan hanya boleh
      *             dipakai lewat resolver.
      */
-    public const KODE_KAS_BANK = ['1101', '1102', '1103', '1104'];
+    public const KODE_KAS_BANK = ['111', '112'];
 
     public function __construct(
         private PeriodeTutupService $periodeTutup,

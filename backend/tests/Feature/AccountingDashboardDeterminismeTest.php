@@ -67,7 +67,7 @@ class AccountingDashboardDeterminismeTest extends TestCase
 
             $bank = Coa::create([
                 'id' => (string) Str::uuid(),
-                'kode' => '1102',
+                'kode' => '111',
                 'nama' => 'Bank BCA',
                 'jenis' => Coa::JENIS_AKTIVA_LANCAR,
                 'kelompok' => 'debit',
@@ -77,7 +77,7 @@ class AccountingDashboardDeterminismeTest extends TestCase
 
             $piutang = Coa::create([
                 'id' => (string) Str::uuid(),
-                'kode' => '1105',
+                'kode' => '113',
                 'nama' => 'Piutang Usaha',
                 'jenis' => Coa::JENIS_AKTIVA_LANCAR,
                 'kelompok' => 'debit',
@@ -122,7 +122,7 @@ class AccountingDashboardDeterminismeTest extends TestCase
 
             $bank = Coa::create([
                 'id' => (string) Str::uuid(),
-                'kode' => '1102',
+                'kode' => '111',
                 'nama' => 'Bank BCA',
                 'jenis' => Coa::JENIS_AKTIVA_LANCAR,
                 'kelompok' => 'debit',
@@ -132,7 +132,7 @@ class AccountingDashboardDeterminismeTest extends TestCase
 
             $piutang = Coa::create([
                 'id' => (string) Str::uuid(),
-                'kode' => '1105',
+                'kode' => '113',
                 'nama' => 'Piutang Usaha',
                 'jenis' => Coa::JENIS_AKTIVA_LANCAR,
                 'kelompok' => 'debit',

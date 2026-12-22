@@ -244,8 +244,8 @@ class HonorAccountingApiTest extends TestCase
         $this->assertSame(LedgerEntry::STATUS_DIBATALKAN, $entry->status_pembayaran);
 
         // Beban honor kembali nol, utang honor kembali nol, bank tidak bergerak.
-        $beban = Coa::where('kode', '5101')->firstOrFail();
-        $utang = Coa::where('kode', '2107')->firstOrFail();
+        $beban = Coa::where('kode', '702')->firstOrFail();
+        $utang = Coa::where('kode', '302')->firstOrFail();
 
         $this->assertEqualsWithDelta(0.0, $this->glNetto($beban->id), 0.01);
         $this->assertEqualsWithDelta(0.0, $this->glNetto($utang->id), 0.01);

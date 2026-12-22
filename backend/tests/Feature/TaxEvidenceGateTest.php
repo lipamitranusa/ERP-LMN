@@ -181,7 +181,7 @@ class TaxEvidenceGateTest extends TestCase
         // Kredit Utang PPh 21 di buku besar. Jurnal akrual punya beberapa
         // baris kredit, jadi yang diambil hanya kredit ke akun 2102.
         $kreditPph = (float) $jurnal->details()
-            ->where('coa_id', $this->coa('2102')->id)
+            ->where('coa_id', $this->coa('309')->id)
             ->where('kredit', '>', 0)
             ->get()
             ->sum('kredit');
@@ -213,7 +213,7 @@ class TaxEvidenceGateTest extends TestCase
         $jurnal = app(AccrualJournalService::class)->recordBebanHonor($entry, self::USER_ID);
 
         $kreditPph = $jurnal->details()
-            ->where('coa_id', $this->coa('2102')->id)
+            ->where('coa_id', $this->coa('309')->id)
             ->where('kredit', '>', 0)
             ->get()
             ->sum('kredit');
