@@ -50,11 +50,19 @@ class PeriodeTutupService
      * Opsional supaya instance yang dibuat tanpa constructor (partial mock
      * pada tes) tetap bisa dipakai.
      */
-    public function __construct(private ?TanggalTransaksiBankService $tanggalTransaksi = null) {}
+    public function __construct(
+        private ?TanggalTransaksiBankService $tanggalTransaksi = null,
+        private ?PeriodeAkuntansiService $periodeAkuntansi = null,
+    ) {}
 
     private function tanggalTransaksiBank(): TanggalTransaksiBankService
     {
         return $this->tanggalTransaksi ??= app(TanggalTransaksiBankService::class);
+    }
+
+    private function periodeAkuntansi(): PeriodeAkuntansiService
+    {
+        return $this->periodeAkuntansi ??= app(PeriodeAkuntansiService::class);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -95,6 +103,9 @@ class PeriodeTutupService
         if ($this->isTutup($tanggal, $lembagaId)) {
             throw $this->exceptionTutup($tanggal);
         }
+
+        // Periode terdaftar di master tapi dinonaktifkan juga ditolak.
+        $this->periodeAkuntansi()->assertAktif($lembagaId, $tanggal->year, $tanggal->month);
 
         if ($lembagaId === null) {
             return;
@@ -177,6 +188,9 @@ class PeriodeTutupService
         if ($terkunci && $terkunci->status === PeriodeTutup::STATUS_TERTUTUP) {
             throw $this->exceptionTutup($tanggal);
         }
+
+        // Periode terdaftar di master tapi dinonaktifkan juga ditolak.
+        $this->periodeAkuntansi()->assertAktif((string) $lembagaId, $tanggal->year, $tanggal->month);
 
         // Tahun buku yang sudah ditutup tahunan juga terlindungi — bukan
         // hanya bulan penutupnya.

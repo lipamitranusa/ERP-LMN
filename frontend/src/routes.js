@@ -439,6 +439,14 @@ var routes = [
         privilege: ["Master Data", "Lihat"],
       },
       {
+        path: "/master-periode-akuntansi",
+        name: "Master Periode Akuntansi",
+        icon: NavIcon({ name: "book" }),
+        componentName: "MasterPeriodeAkuntansi",
+        layout: "/admin",
+        privilege: ["Master Data", "Lihat"],
+      },
+      {
         path: "/master-biaya-ta",
         name: "Master Biaya Honor TA",
         icon: NavIcon({ name: "tax" }),

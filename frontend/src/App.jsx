@@ -83,6 +83,7 @@ const lazyComponents = {
   PksTemplateSettings: lazy(() => import("@/views/admin/PksTemplateSettings")),
   MasterTenagaAhli: lazy(() => import("@/views/admin/MasterTenagaAhli")),
   MasterBiaya: lazy(() => import("@/views/admin/MasterBiaya")),
+  MasterPeriodeAkuntansi: lazy(() => import("@/views/admin/MasterPeriodeAkuntansi")),
   PengaturanPembayaran: lazy(() => import("@/views/admin/PengaturanPembayaran")),
   PengaturanMail: lazy(() => import("@/views/admin/PengaturanMail")),
   PengaturanWhatsApp: lazy(() => import("@/views/admin/PengaturanWhatsApp")),

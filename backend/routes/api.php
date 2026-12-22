@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\LedgerJournalController;
 use App\Http\Controllers\Api\LembagaController;
 use App\Http\Controllers\Api\MailSettingController;
 use App\Http\Controllers\Api\MasterBiayaTenagaAhliController;
+use App\Http\Controllers\Api\MasterPeriodeAkuntansiController;
 use App\Http\Controllers\Api\MasterTenagaAhliController;
 use App\Http\Controllers\Api\MenuActionController;
 use App\Http\Controllers\Api\ModulDemoController;
@@ -620,6 +621,18 @@ Route::prefix('master')->middleware(['auth:sanctum', 'lembaga'])->group(function
         ->put('/jenis-faskes/{jenisFaskesId}', [JenisFaskesController::class, 'update']);
     Route::middleware('privilege:Master Data,Hapus')
         ->delete('/jenis-faskes/{jenisFaskesId}', [JenisFaskesController::class, 'destroy']);
+
+    // Master Data: Periode Akuntansi
+    Route::middleware('privilege:Master Data,Lihat')
+        ->get('/periode-akuntansi', [MasterPeriodeAkuntansiController::class, 'index']);
+    Route::middleware('privilege:Master Data,Tambah')
+        ->post('/periode-akuntansi', [MasterPeriodeAkuntansiController::class, 'store']);
+    Route::middleware('privilege:Master Data,Tambah')
+        ->post('/periode-akuntansi/generate', [MasterPeriodeAkuntansiController::class, 'generate']);
+    Route::middleware('privilege:Master Data,Ubah')
+        ->put('/periode-akuntansi/{id}', [MasterPeriodeAkuntansiController::class, 'update']);
+    Route::middleware('privilege:Master Data,Hapus')
+        ->delete('/periode-akuntansi/{id}', [MasterPeriodeAkuntansiController::class, 'destroy']);
 
     // Master Data: Biaya per Jenis Faskes
     Route::middleware('privilege:Master Data,Lihat')
