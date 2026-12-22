@@ -124,7 +124,7 @@ export default function ApHonorDashboard() {
 
       <div className="grid grid-cols-2 gap-3">
         <KpiCard label="AP Honor Outstanding" value={formatRp(kpi.total_ap_outstanding)} sub={`${kpi.jumlah_honor_belum_dibayar} honor`} tone="warn" />
-        <KpiCard label="Dibayar Bulan Ini" value={formatRp(kpi.total_dibayar_bulan_ini)} sub={`${kpi.jumlah_pembayaran_bulan_ini} pembayaran disetujui`} tone="success" />
+        <KpiCard label="Dibayar Bulan Ini" value={formatRp(kpi.total_dibayar_bulan_ini)} sub={`${kpi.jumlah_pembayaran_bulan_ini} pembayaran sudah dijurnal`} tone="success" />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -205,7 +205,7 @@ export default function KonfigurasiPajak() {
           {/* Tabel PPN */}
           <div style={{ marginBottom: "24px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
-              <LabelBadge children="ppn" />
+              <LabelBadge>ppn</LabelBadge>
               <span style={{ fontSize: "13px", fontWeight: "600", color: "#1E293B" }}>Pajak Pertambahan Nilai</span>
             </div>
             <div className="card" style={{ padding: 0 }}>
@@ -252,7 +252,7 @@ export default function KonfigurasiPajak() {
           {/* Tabel PPh 21 */}
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "10px" }}>
-              <LabelBadge children="pph21" />
+              <LabelBadge>pph21</LabelBadge>
               <span style={{ fontSize: "13px", fontWeight: "600", color: "#1E293B" }}>PPh Pasal 21</span>
             </div>
             <div className="card" style={{ padding: 0 }}>

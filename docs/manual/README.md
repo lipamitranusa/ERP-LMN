@@ -20,7 +20,7 @@ lembaga, bukan urutan alfabet:
 | [03 — Surveior & Verifikator](03-surveior.md) | Penugasan saya, laporan kendala, laporan pengerjaan | Surveior, Verifikator |
 | [04 — Rekomendasi](04-rekomendasi.md) | Workspace rekomendator, riwayat siklus | Rekomendator |
 | [05 — Keuangan](05-keuangan.md) | Piutang, AP honor, pajak, rekonsiliasi | Direktur/Keuangan |
-| [06 — Akuntansi & Laporan Keuangan](06-akuntansi.md) | COA, jurnal, buku besar, settlement | Direktur/Keuangan, Administrator |
+| [06 — Akuntansi & Laporan Keuangan](06-akuntansi.md) | COA, jurnal, buku besar, settlement, neraca saldo, laba rugi, arus kas, tutup buku | Direktur/Keuangan, Administrator |
 | [07 — Master Data](07-master-data.md) | Lembaga, jenis faskes, faskes, tenaga ahli, biaya, akun, template | Administrator |
 | [08 — Pengaturan & Hak Akses](08-pengaturan.md) | Payment gateway, mail, WhatsApp, role, privilege, audit | Administrator |
 
@@ -156,6 +156,54 @@ powershell -File scripts/pdf-preview.ps1 -Pdf docs/manual/ERP-Akreditasi-Faskes-
 ```
 
 Hasilnya ditulis ke `docs/manual/.build/preview/`.
+
+---
+
+## Diagram alur
+
+Empat diagram alur dibuat sebagai SVG parametrik lalu dirender ke PNG
+(3200 × 1800) memakai Chrome headless:
+
+| Diagram | Isi |
+|---------|-----|
+| [alur-siklus.svg](diagrams/alur-siklus.svg) | Tujuh tahap siklus akreditasi + legenda "yang mengunci apa" |
+| [alur-pendaftaran.svg](diagrams/alur-pendaftaran.svg) | Delapan langkah pendaftaran sampai selesai, dengan percabangan dokumen tidak lengkap |
+| [alur-keuangan.svg](diagrams/alur-keuangan.svg) | Pengakuan pendapatan (jurnal akrual), pelunasan (jurnal kas & settlement), dan alur honor tenaga ahli |
+| [alur-survei.svg](diagrams/alur-survei.svg) | Alur survei, verifikasi, dan rekomendasi beserta peran yang terlibat |
+
+Bisa dibuat ulang dengan:
+
+```sh
+node scripts/build-diagrams.mjs
+```
+
+Skrip ini menulis `docs/manual/diagrams/<slug>.svg` dan `.png`; folder
+`.chrome-profile` di dalamnya adalah profil Chrome sementara dan tidak
+di-commit.
+
+---
+
+## Presentasi
+
+Manual juga tersedia sebagai deck PowerPoint:
+
+| Berkas | Isi |
+|---------|-----|
+| [ERP-Akreditasi-Faskes-Presentasi.pptx](ERP-Akreditasi-Faskes-Presentasi.pptx) | 92 slide: sampul, daftar isi, 4 diagram alur, pembuka tiap bab, dan tiap layar aplikasi dengan tangkapan layar |
+
+Deck dibangun dua tahap:
+
+```sh
+# 1. Kumpulkan isi bab menjadi manifest slide
+node scripts/build-deck-manifest.mjs    # -> docs/manual/.build/deck.json
+
+# 2. Susun .pptx lewat Microsoft PowerPoint (Windows)
+powershell -File scripts/export-deck.ps1
+```
+
+Manifest diambil langsung dari bab Markdown, jadi isi slide selalu
+sejajar dengan manual — tidak ada duplikasi teks yang harus disinkronkan
+manual.
 
 ---
 

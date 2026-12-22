@@ -11,6 +11,12 @@ disimpan terpisah. Setiap angka dihitung langsung dari daftar jurnal
 (transaksi akuntansi). Karena itu, angka pada layar selalu sama dengan
 isi jurnal — tidak ada selisih antara "laporan" dan "jurnalnya".
 
+Bagian akhir bab ini memuat tiga laporan keuangan —
+[Neraca Saldo](#611-neraca-saldo), [Laba Rugi](#612-laba-rugi), dan
+[Arus Kas](#613-arus-kas) — serta [Tutup Buku](#614-tutup-buku), tempat
+Anda membekukan angka satu periode agar laporan yang sudah dipakai audit
+tidak berubah.
+
 ---
 
 ## Angka di Laporan Keuangan
@@ -734,6 +740,229 @@ berasal dari jurnal. Dua pemeriksaan silang yang mudah:
 - Bila hak akses Anda hanya mencakup "Lihat", menekan **Rebuild Jurnal**
   atau **Simpan** akan ditolak dengan pesan "Anda tidak memiliki hak
   akses untuk aksi ini."
+
+---
+
+## 6.11 Neraca Saldo
+
+**Alamat:** `/admin/accounting/neraca-saldo` · **Peran:** Direktur/Keuangan, Administrator · **Syarat akses:** Ledger/Keuangan — Lihat
+
+![Neraca Saldo](images/06-akuntansi/11-neraca-saldo.png)
+
+### Yang ditampilkan
+
+- Judul **Neraca Saldo** dengan subjudul
+  **"Saldo tiap akun perkiraan — {periode}"**.
+- Panel filter dengan pilihan **Tahun** (lima tahun terakhir sampai tahun
+  berikutnya), pilihan **Bulan** (**Semua Bulan** atau nama bulan), dan
+  tombol **Tampilkan**.
+- Banner biru **"Periode sudah ditutup."** bila seluruh bulan pada periode
+  yang sedang ditinjau sudah ditutup, dan banner kuning
+  **"Sebagian bulan pada periode ini sudah ditutup."** bila hanya sebagian.
+- Tabel dengan kolom **Kode**, **Nama Akun**, **Saldo Awal Debit**,
+  **Saldo Awal Kredit**, **Mutasi Debit**, **Mutasi Kredit**,
+  **Saldo Akhir Debit**, dan **Saldo Akhir Kredit**.
+- Baris pengelompokan bewarna abu-abu di dalam tabel, sesuai jenis akun:
+  Aktiva Lancar, Aktiva Tetap, Kewajiban Lancar, Kewajiban Jangka Panjang,
+  Modal, Pendapatan, Pendapatan Lain, Beban, dan Beban Lain.
+- Baris **Total** di kaki tabel, menjumlahkan seluruh kolom.
+- Kotak penutup: hijau **"Neraca seimbang."** bila total debit sama dengan
+  total kredit, merah **"Neraca tidak seimbang."** bila berbeda. Keduanya
+  disertai besar selisihnya.
+- Bila periode tidak memiliki saldo sama sekali, tabel menampilkan
+  **"Tidak ada akun dengan saldo pada periode ini."**
+
+### Apa yang bisa dilakukan
+
+- **Mengubah Tahun atau Bulan** lalu menekan **Tampilkan** untuk memuat
+  ulang laporan sesuai periode pilihan.
+- **Menyalin angka** dari tabel untuk laporan sendiri.
+
+### Catatan
+
+- **Semua angka dihitung dari jurnal.** Tidak ada angka yang disimpan
+  terpisah, sehingga neraca ini selalu cocok dengan isi
+  [Jurnal Umum](#64-jurnal-umum).
+- **Saldo awal** adalah akumulasi seluruh jurnal sebelum periode yang
+  dipilih, sedangkan **mutasi** adalah perubahan selama periode tersebut.
+  Saldo akhir = saldo awal + mutasi.
+- Hanya akun yang memiliki saldo pada periode itu yang tampil. Akun tanpa
+  transaksi tidak muncul.
+- Bila periode sudah ditutup, angka bersifat final — lihat
+  [Tutup Buku](#614-tutup-buku).
+
+---
+
+## 6.12 Laba Rugi
+
+**Alamat:** `/admin/accounting/laba-rugi` · **Peran:** Direktur/Keuangan, Administrator · **Syarat akses:** Ledger/Keuangan — Lihat
+
+![Laba Rugi](images/06-akuntansi/12-laba-rugi.png)
+
+### Yang ditampilkan
+
+- Judul **Laba Rugi** dengan subjudul
+  **"Pendapatan dikurangi beban — {periode}"**.
+- Panel filter yang sama seperti
+  [Neraca Saldo](#611-neraca-saldo): **Tahun**, **Bulan**, dan tombol
+  **Tampilkan**.
+- Tiga kartu ringkasan:
+  - **Pendapatan Periode** — angka hijau.
+  - **Beban Periode** — angka merah.
+  - **Laba / (Rugi) Periode** — hijau bila untung, merah bila rugi.
+- Tabel dengan kolom **Kode**, **Nama Akun**, **Periode ({periode})**, dan
+  **Akumulasi s.d. {tanggal akhir}**.
+- Dua kelompok baris: **Pendapatan** (lalu **Total Pendapatan**) dan
+  **Beban** (lalu **Total Beban**).
+- Baris kaki tabel **Laba / (Rugi) Bersih** — untuk periode yang dipilih
+  dan untuk akumulasi sejak awal tahun.
+- Bila tidak ada pendapatan atau beban pada periode itu, tabel menampilkan
+  **"Tidak ada pendapatan pada periode ini."** atau
+  **"Tidak ada beban pada periode ini."**
+
+### Apa yang bisa dilakukan
+
+- **Mengubah Tahun atau Bulan** lalu menekan **Tampilkan**.
+- **Membandingkan angka periode dengan akumulasi tahun berjalan** langsung
+  di kolom paling kanan.
+
+### Catatan
+
+- **Pendapatan dan beban dihitung dari jurnal akrual**, bukan dari penerimaan
+  uang. Pendapatan diakui saat invoice terbit, beban honor diakui saat honor
+  terakru — bukan saat uang masuk atau keluar. Jelaskan lebih lanjut di
+  [Angka di Laporan Keuangan](#angka-di-laporan-keuangan).
+- **Akumulasi s.d. akhir periode** adalah jumlah sejak 1 Januari tahun yang
+  dipilih, sehingga Anda dapat melihat apakah hasil periode ini berjalan
+  baik atau tidak.
+- Kerugian ditampilkan dengan tanda kurung, misalnya `(Rp 25.000.000)`.
+
+---
+
+## 6.13 Arus Kas
+
+**Alamat:** `/admin/accounting/arus-kas` · **Peran:** Direktur/Keuangan, Administrator · **Syarat akses:** Ledger/Keuangan — Lihat
+
+![Arus Kas](images/06-akuntansi/13-arus-kas.png)
+
+### Yang ditampilkan
+
+- Judul **Arus Kas** dengan subjudul
+  **"Pergerakan kas & bank menurut aktivitas — {periode}"**.
+- Panel filter **Tahun**, **Bulan**, dan tombol **Tampilkan**.
+- Empat kartu ringkasan:
+  - **Saldo Kas Awal** — kas dan bank pada awal periode.
+  - **Kas Masuk** — angka hijau.
+  - **Kas Keluar** — angka merah.
+  - **Saldo Kas Akhir** — dengan keterangan **"Kenaikan kas"** atau
+    **"Penurunan kas"** beserta besarnya.
+- Tabel dengan kolom **Kode**, **Keterangan**, dan **Jumlah**, berisi tiga
+  kelompok aktivitas:
+  - **Arus Kas dari Aktivitas Operasi**
+  - **Arus Kas dari Aktivitas Investasi**
+  - **Arus Kas dari Aktivitas Pendanaan**
+- Tiap kelompok memuat subbagian **Kas masuk** (jumlah tanpa kurung) dan
+  **Kas keluar** (jumlah di dalam kurung), ditutup dengan baris
+  **Arus kas bersih** untuk aktivitas tersebut.
+- Kelompok **Tanpa Klasifikasi** muncul bila ada arus kas yang lawannya
+  tidak bisa dipetakan ke satu pun aktivitas di atas.
+- Baris kaki tabel: **Kenaikan / (Penurunan) Kas Bersih** dan
+  **Saldo Kas & Bank Akhir Periode**.
+- Kotak penutup: hijau **"Arus kas sesuai buku besar."** atau merah
+  **"Arus kas tidak sesuai buku besar."**, disertai besar selisihnya.
+
+### Apa yang bisa dilakukan
+
+- **Mengubah Tahun atau Bulan** lalu menekan **Tampilkan**.
+- **Menelusuri asal setiap rupiah** melalui kode akun pada kolom kiri.
+
+### Catatan
+
+- **Yang dihitung adalah kas dan bank** — akun kode 1101 (Kas) sampai 1104
+  (Bank). Akun lainnya tidak termasuk.
+- **Aktivitas ditentukan oleh jenis akun lawan**, bukan oleh jenis
+  pencatatan yang dipilih saat mencatat:
+  - akun **Aktiva Tetap** → Aktivitas Investasi;
+  - akun **Modal** dan **Kewajiban Jangka Panjang** → Aktivitas Pendanaan;
+  - akun lainnya (pendapatan, beban, aktiva lancar, kewajiban lancar) →
+    Aktivitas Operasi.
+- Bila satu jurnal memuat beberapa akun lawan, nominal kas dibagi
+  proporsional sesuai besaran tiap akun lawan.
+- **Angka kas keluar ditulis dalam kurung** — daftar ini memakai
+  kebiasaan laporan arus kas, bukan pengurangan langsung.
+
+---
+
+## 6.14 Tutup Buku
+
+**Alamat:** `/admin/accounting/tutup-buku` · **Peran:** Direktur/Keuangan, Administrator · **Syarat akses:** Ledger/Keuangan — Lihat (menutup & membuka kembali: Setujui)
+
+![Tutup Buku](images/06-akuntansi/14-tutup-buku.png)
+
+### Yang ditampilkan
+
+- Judul **Tutup Buku** dengan subjudul
+  **"Bekukan angka periode yang sudah selesai agar laporan yang dipakai
+  audit tidak berubah."**
+- Banner abu-abu **"Mode baca saja."** bila akun Anda tidak punya hak
+  **Setujui** pada modul Keuangan.
+- Panel **Tahun** (enam tahun terakhir sampai tahun berikutnya) dan
+  ringkasan **"{jumlah} dari 12 bulan sudah ditutup"**.
+- Tabel dengan kolom:
+  - **Bulan** — nama bulan dan tahun.
+  - **Status** — lencana **Tertutup**, **Berjalan** (bulan yang sedang
+    berlangsung), atau **Terbuka**.
+  - **Jurnal** — jumlah jurnal pada bulan itu.
+  - **Total Debit** dan **Total Kredit** — dengan lencana
+    **"Tidak seimbang"** bila selisihnya tidak nol.
+  - **Aksi** — tombol **Tutup Periode** (nonaktif untuk bulan berjalan),
+    tombol **Buka Kembali** untuk bulan tertutup, atau teks
+    "Hanya Setujui" bila hak Anda tidak cukup.
+- Dialog **Tutup Periode** menampilkan:
+  - tiga kartu ringkas: jumlah jurnal, total debit, total kredit;
+  - kotak merah **"Periode belum bisa ditutup"** berisi daftar hal yang
+    masih menghalangi;
+  - kotak kuning **"Perhatian"** berisi daftar peringatan;
+  - kolom **Catatan (opsional)** — contoh: "Closing bulanan, sudah
+    direview."
+- Dialog **Buka Kembali Periode** meminta **alasan pembuka kembali**
+  (minimal 5 karakter) sebelum Periode dapat dibuka.
+
+### Apa yang bisa dilakukan
+
+- **Memilih Tahun** untuk melihat daftar 12 bulan beserta statusnya.
+- **Tutup Periode** — membuka dialog kesiapan; bila tidak ada halangan,
+  tombol **Tutup Periode** aktif dan periode langsung dibekukan.
+- **Buka Kembali** — membuka kembali periode yang sudah ditutup dengan
+  menyertakan alasan yang tercatat untuk keperluan audit.
+- **Menulis catatan** saat menutup periode, misalnya "Closing bulanan,
+  sudah direview."
+
+### Catatan
+
+- **Hanya periode yang sudah selesai yang boleh ditutup.** Bulan yang
+  sedang berjalan tidak bisa ditutup.
+- **Penutupan tidak membuat jurnal penutup.** Saldo bulan berikutnya
+  otomatis memakai saldo kumulatif, sehingga angka periode asal tetap utuh.
+  Yang berubah adalah pencatatan: jurnal baru bertanggal di periode
+  tertutup akan ditolak, dan jurnal lama di periode itu tidak bisa
+  dihapus.
+- **Hal yang menghalangi penutupan:**
+  - periode masih berjalan;
+  - periode sudah tertutup sebelumnya;
+  - total debit dan total kredit bulan itu tidak sama;
+  - ada jurnal pada bulan itu yang total debitnya tidak sama dengan total
+    kredit.
+- **Peringatan tidak menghalangi.** Contohnya invoice yang terbit tanpa
+  jurnal akrual pendapatan, atau beban honor yang belum memiliki jurnal
+  akrual beban. Peringatan ini muncul agar Anda tahu ada yang perlu
+  ditinjau, tetapi penutupan tetap bisa dilanjutkan.
+- **Alasan pembuka kembali wajib diisi** dan minimal 5 karakter. Setiap
+  penutupan maupun pembukaan tercatat pada jejak audit.
+- Bila Anda memakai hak **Lihat** saja, halaman tetap dapat dibaca tetapi
+  tombol tindakan tidak tersedia.
+- Angka pada laporan keuangan dari periode tertutup ditandai banner
+  biru — lihat [Neraca Saldo](#611-neraca-saldo).
 
 ---
 

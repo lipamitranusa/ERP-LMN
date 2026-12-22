@@ -3,22 +3,25 @@
 namespace App\Models;
 
 use App\Traits\BelongsToLembaga;
+use Illuminate\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Authenticatable as AuthenticatableContract;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Auth\Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
 class AkunPengguna extends Model implements AuthenticatableContract
 {
-    use Authenticatable, HasApiTokens, HasFactory, HasUuids, Notifiable, BelongsToLembaga;
+    use Authenticatable, BelongsToLembaga, HasApiTokens, HasFactory, HasUuids, Notifiable;
 
     public $incrementing = false;
+
     protected $keyType = 'string';
 
     protected $table = 'akun_pengguna';
@@ -75,7 +78,7 @@ class AkunPengguna extends Model implements AuthenticatableContract
      * User multi-lembaga bisa berada di beberapa lembaga sekaligus.
      * Source of truth untuk scope per-lembaga.
      */
-    public function lembagas(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    public function lembagas(): BelongsToMany
     {
         return $this->belongsToMany(Lembaga::class, 'akun_pengguna_lembaga', 'akun_pengguna_id', 'lembaga_id')
             ->withTimestamps();
@@ -98,11 +101,11 @@ class AkunPengguna extends Model implements AuthenticatableContract
         $table = $q->getModel()->getTable();
 
         $q->where(function ($sub) use ($lembagaId, $table) {
-            $sub->where($table . '.lembaga_id', $lembagaId)
+            $sub->where($table.'.lembaga_id', $lembagaId)
                 ->orWhereExists(function ($pivot) use ($lembagaId, $table) {
                     $pivot->select(DB::raw(1))
                         ->from('akun_pengguna_lembaga')
-                        ->whereColumn('akun_pengguna_lembaga.akun_pengguna_id', $table . '.id')
+                        ->whereColumn('akun_pengguna_lembaga.akun_pengguna_id', $table.'.id')
                         ->where('akun_pengguna_lembaga.lembaga_id', $lembagaId);
                 });
         });
@@ -151,6 +154,7 @@ class AkunPengguna extends Model implements AuthenticatableContract
         if ($this->lembaga_id === $lembagaId) {
             return true;
         }
+
         return $this->lembagas()->where('lembaga.id', $lembagaId)->exists();
     }
 
@@ -171,6 +175,7 @@ class AkunPengguna extends Model implements AuthenticatableContract
         }
 
         $taLembagaId = $this->tenagaAhliTanpaScope()?->lembaga_id;
+
         return $taLembagaId === null || $taLembagaId === $lembagaId;
     }
 
@@ -185,6 +190,21 @@ class AkunPengguna extends Model implements AuthenticatableContract
         }
 
         return TenagaAhli::withoutGlobalScope('lembaga')->find($this->tenaga_ahli_id);
+    }
+
+    public function activeLembagaId(): ?string
+    {
+        $id = session('lembaga_id');
+        if (! is_string($id) || ! Str::isUuid($id) || ! Lembaga::whereKey($id)->exists()) {
+            return null;
+        }
+        if ($this->faskes_id || $this->tenaga_ahli_id) {
+            $canonical = $this->faskes?->lembaga_id ?? $this->tenagaAhli?->lembaga_id;
+
+            return $canonical === $id ? $id : null;
+        }
+
+        return $this->role?->nama_role === 'Administrator' || $this->belongsToLembaga($id) ? $id : null;
     }
 
     public function canLogin(): bool

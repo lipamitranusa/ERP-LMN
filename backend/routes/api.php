@@ -1,7 +1,8 @@
 <?php
 
-use App\Http\Controllers\Api\AkunPenggunaController;
+use App\Http\Controllers\Api\AccountingController;
 use App\Http\Controllers\Api\AdminVerifikasiController;
+use App\Http\Controllers\Api\AkunPenggunaController;
 use App\Http\Controllers\Api\ApHonorController;
 use App\Http\Controllers\Api\AuditTrailController;
 use App\Http\Controllers\Api\AuthController;
@@ -9,43 +10,47 @@ use App\Http\Controllers\Api\BiayaController;
 use App\Http\Controllers\Api\BuktiPembayaranController;
 use App\Http\Controllers\Api\BuktiPotongController;
 use App\Http\Controllers\Api\ChecklistValidasiController;
+use App\Http\Controllers\Api\CustomerCreditMonetaryCorrectionController;
+use App\Http\Controllers\Api\CustomerCreditReservationController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DokumenPermohonanController;
 use App\Http\Controllers\Api\FaskesController;
 use App\Http\Controllers\Api\HutangPajakController;
 use App\Http\Controllers\Api\InvoiceController;
-use App\Http\Controllers\Api\TagihanNotificationController;
 use App\Http\Controllers\Api\JenisFaskesController;
 use App\Http\Controllers\Api\KonfigurasiPajakController;
 use App\Http\Controllers\Api\KonfigurasiPenugasanController;
-use App\Http\Controllers\Api\MasterBiayaTenagaAhliController;
 use App\Http\Controllers\Api\LaporanKendalaController;
+use App\Http\Controllers\Api\LaporanKeuanganController;
+use App\Http\Controllers\Api\LedgerJournalController;
 use App\Http\Controllers\Api\LembagaController;
 use App\Http\Controllers\Api\MailSettingController;
+use App\Http\Controllers\Api\MasterBiayaTenagaAhliController;
 use App\Http\Controllers\Api\MasterTenagaAhliController;
 use App\Http\Controllers\Api\MenuActionController;
+use App\Http\Controllers\Api\ModulDemoController;
 use App\Http\Controllers\Api\NotifikasiTemplateController;
 use App\Http\Controllers\Api\PaymentSettingController;
 use App\Http\Controllers\Api\PenugasanController;
-use App\Http\Controllers\Api\PksController;
+use App\Http\Controllers\Api\PeriodeTutupController;
 use App\Http\Controllers\Api\PiutangController;
+use App\Http\Controllers\Api\PksController;
+use App\Http\Controllers\Api\PksTemplateController;
 use App\Http\Controllers\Api\PrivilegeController;
-use App\Http\Controllers\Api\AccountingController;
-use App\Http\Controllers\Api\LedgerJournalController;
 use App\Http\Controllers\Api\ReconciliationController;
-use App\Http\Controllers\Api\SlipHonorController;
-use App\Http\Controllers\Api\SlipHonorNotificationController;
-use App\Http\Controllers\Api\RekomendasiController;
 use App\Http\Controllers\Api\RefundController;
+use App\Http\Controllers\Api\RekomendasiController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SettlementJournalController;
 use App\Http\Controllers\Api\SiklusAkreditasiController;
+use App\Http\Controllers\Api\SlipHonorController;
+use App\Http\Controllers\Api\SlipHonorNotificationController;
 use App\Http\Controllers\Api\SuratTugasController;
 use App\Http\Controllers\Api\SuratTugasIssuanceController;
+use App\Http\Controllers\Api\TagihanNotificationController;
 use App\Http\Controllers\Api\TenagaAhliController;
 use App\Http\Controllers\Api\VerifikasiWorkspaceController;
 use App\Http\Controllers\Api\WhatsAppSettingController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -69,12 +74,7 @@ Route::middleware('auth:sanctum', 'lembaga')->group(function () {
     Route::middleware('lembaga')->group(function () {
         // Endpoint demo untuk verifikasi AC-10 — tersebar di tiap modul.
         // Return shape seragam: daftar modul+action yang berhasil lolos middleware.
-        Route::get('/demo', function (Request $request) {
-            return response()->json([
-                'message' => 'OK',
-                'user' => $request->user()?->only(['id', 'email', 'role_id']),
-            ]);
-        });
+        Route::get('/demo', [ModulDemoController::class, 'demo']);
     });
 });
 
@@ -112,22 +112,22 @@ Route::middleware('auth:sanctum', 'lembaga')->prefix('admin')->group(function ()
 // Endpoint demo per modul — untuk membuktikan AC-10 di setiap modul
 Route::middleware('auth:sanctum', 'lembaga')->group(function () {
     Route::middleware('privilege:Pendaftaran & Validasi Dokumen,Lihat')
-        ->get('/faskes-list', fn () => response()->json(['modul' => 'Pendaftaran & Validasi Dokumen', 'data' => []]));
+        ->get('/faskes-list', [ModulDemoController::class, 'faskesList']);
 
     Route::middleware('privilege:Kontrak & Invoicing,Lihat')
-        ->get('/invoice-list', fn () => response()->json(['modul' => 'Kontrak & Invoicing', 'data' => []]));
+        ->get('/invoice-list', [ModulDemoController::class, 'invoiceList']);
 
     Route::middleware('privilege:Penugasan,Lihat')
-        ->get('/penugasan-list', fn () => response()->json(['modul' => 'Penugasan', 'data' => []]));
+        ->get('/penugasan-list', [ModulDemoController::class, 'penugasanList']);
 
     Route::middleware('privilege:Verifikasi,Lihat')
-        ->get('/verifikasi-list', fn () => response()->json(['modul' => 'Verifikasi', 'data' => []]));
+        ->get('/verifikasi-list', [ModulDemoController::class, 'verifikasiList']);
 
     Route::middleware('privilege:Ledger/Keuangan,Lihat')
-        ->get('/ledger-list', fn () => response()->json(['modul' => 'Ledger/Keuangan', 'data' => []]));
+        ->get('/ledger-list', [ModulDemoController::class, 'ledgerList']);
 
     Route::middleware('privilege:Dasbor Eksekutif,Lihat')
-        ->get('/dashboard', fn () => response()->json(['modul' => 'Dasbor Eksekutif', 'data' => []]));
+        ->get('/dashboard', [ModulDemoController::class, 'dashboard']);
 });
 
 // Akun Pengguna CRUD — dibuat oleh SDM/Admin (NFR-3: tanpa self-registration)
@@ -302,7 +302,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'lembaga'])->group(function 
 
     // Daftar tenaga ahli aktif untuk dropdown
     Route::middleware('privilege:Penugasan,Tambah')
-        ->get('/tenaga-ahli', [\App\Http\Controllers\Api\TenagaAhliController::class, 'dropdown']);
+        ->get('/tenaga-ahli', [TenagaAhliController::class, 'dropdown']);
 });
 
 // =============================================================================
@@ -323,6 +323,8 @@ Route::prefix('verifikasi')->middleware(['auth:sanctum', 'lembaga'])->group(func
         ->post('/items/init', [AdminVerifikasiController::class, 'initItems']);
 
     // Workspace Verifikator (FR-4.2 s/d FR-4.6)
+    Route::middleware('privilege:Verifikasi,Lihat')
+        ->get('/workspace', [VerifikasiWorkspaceController::class, 'index']);
     Route::middleware('privilege:Verifikasi,Lihat')
         ->get('/workspace/{laporanVerifikasi}', [VerifikasiWorkspaceController::class, 'show']);
     Route::middleware('privilege:Verifikasi,Ubah')
@@ -420,13 +422,13 @@ Route::prefix('invoice')->group(function () {
         Route::middleware('privilege:Kontrak & Invoicing,Tambah')
             ->post('/{invoice}/bukti-manual', [InvoiceController::class, 'uploadBuktiManual']);
 
-    // Tagihan notification: generate / preview / send ke faskes
-    Route::middleware('privilege:Kontrak & Invoicing,Lihat')
-        ->get('/{invoice}/tagihan/generate', [TagihanNotificationController::class, 'generate']);
-    Route::middleware('privilege:Kontrak & Invoicing,Lihat')
-        ->get('/{invoice}/tagihan/preview', [TagihanNotificationController::class, 'preview']);
-    Route::middleware('privilege:Kontrak & Invoicing,Ubah')
-        ->post('/{invoice}/tagihan/send', [TagihanNotificationController::class, 'send']);
+        // Tagihan notification: generate / preview / send ke faskes
+        Route::middleware('privilege:Kontrak & Invoicing,Lihat')
+            ->get('/{invoice}/tagihan/generate', [TagihanNotificationController::class, 'generate']);
+        Route::middleware('privilege:Kontrak & Invoicing,Lihat')
+            ->get('/{invoice}/tagihan/preview', [TagihanNotificationController::class, 'preview']);
+        Route::middleware('privilege:Kontrak & Invoicing,Ubah')
+            ->post('/{invoice}/tagihan/send', [TagihanNotificationController::class, 'send']);
         Route::middleware('privilege:Kontrak & Invoicing,Lihat')
             ->get('/{invoice}/bukti', [BuktiPembayaranController::class, 'byInvoice']);
     });
@@ -502,17 +504,67 @@ Route::prefix('bukti')->middleware(['auth:sanctum', 'lembaga'])->group(function 
         ->post('/{bukti}/verifikasi', [BuktiPembayaranController::class, 'verifikasi']);
 });
 
+// =============================================================================
+// Alur Kredit Pelanggan (Batch C.2A — reservasi, persetujuan, alokasi)
+// Modul hak akses: "Customer Credit" (Lihat, Ajukan, Setujui, Tolak,
+// Eksekusi, Rekonsiliasi, Audit).
+//
+// Pemisahan tugas ditegakkan dua lapis: privilege middleware menolak aksi
+// yang tidak dipegang peran, dan CustomerCreditOtorisasi::assertBukanPemohon
+// menolak pemohon yang ingin memeriksa permintaannya sendiri. Lapis kedua
+// wajib ada karena satu akun bisa memegang izin gabungan.
+//
+// Peran dan izinnya BELUM diprovisioning di lingkungan operasional —
+// provisioning permission adalah langkah terpisah yang belum diizinkan.
+// =============================================================================
+Route::prefix('customer-credit')->middleware(['auth:sanctum', 'lembaga'])->group(function () {
+    Route::middleware('privilege:Customer Credit,Lihat')
+        ->get('/reservations', [CustomerCreditReservationController::class, 'index']);
+    Route::middleware('privilege:Customer Credit,Lihat')
+        ->get('/saldo/{customerCredit}', [CustomerCreditReservationController::class, 'saldo']);
+
+    Route::middleware('privilege:Customer Credit,Ajukan')
+        ->post('/reservations', [CustomerCreditReservationController::class, 'store']);
+    Route::middleware('privilege:Customer Credit,Ajukan')
+        ->post('/reservations/{reservation}/cancel', [CustomerCreditReservationController::class, 'cancel']);
+
+    Route::middleware('privilege:Customer Credit,Setujui')
+        ->post('/reservations/{reservation}/approve', [CustomerCreditReservationController::class, 'approve']);
+    Route::middleware('privilege:Customer Credit,Tolak')
+        ->post('/reservations/{reservation}/reject', [CustomerCreditReservationController::class, 'reject']);
+
+    Route::middleware('privilege:Customer Credit,Eksekusi')
+        ->post('/reservations/{reservation}/execute', [CustomerCreditReservationController::class, 'execute']);
+
+    // Koreksi moneter invoice (ADR-19): selisih ekonomi, bukan pembalikan buta.
+    //
+    // Parameter route sengaja bernama `invoiceId`, bukan `invoice`:
+    // `Route::model('invoice', ...)` mengikat parameter bernama `invoice`
+    // menjadi objek model. Kalau controller menerima `string $invoiceId`,
+    // Laravel meneruskan model itu secara posisional dan PHP mengubahnya
+    // jadi JSON lewat `Model::__toString()` — bukan id invoice. Nama
+    // `invoiceId` juga cocok dengan nama parameter controller, sehingga id
+    // invoice diterima apa adanya dan pengecekan tenant di service tetap
+    // berlaku.
+    Route::middleware('privilege:Customer Credit,Eksekusi')
+        ->post('/invoice/{invoiceId}/monetary-correction', [CustomerCreditMonetaryCorrectionController::class, 'store']);
+});
+
 Route::prefix('refund')->middleware(['auth:sanctum', 'lembaga'])->group(function () {
+    // Parameter memakai nama biasa, bukan binding model: middleware
+    // `lembaga` dieksekusi SETELAH binding route, sehingga session saat
+    // binding belum tentu menunjuk tenant yang benar. Pemeriksaan tenant
+    // dilakukan eksplisit di controller.
     Route::middleware('privilege:Kontrak & Invoicing,Tambah')
-        ->post('/invoice/{invoice}', [RefundController::class, 'store']);
+        ->post('/invoice/{invoiceId}', [RefundController::class, 'store']);
     Route::middleware('privilege:Kontrak & Invoicing,Setujui')
         ->get('/pending', [RefundController::class, 'pending']);
     Route::middleware('privilege:Kontrak & Invoicing,Setujui')
-        ->post('/{refund}/approve', [RefundController::class, 'approve']);
+        ->post('/{refundId}/approve', [RefundController::class, 'approve']);
     Route::middleware('privilege:Kontrak & Invoicing,Setujui')
-        ->post('/{refund}/reject', [RefundController::class, 'reject']);
+        ->post('/{refundId}/reject', [RefundController::class, 'reject']);
     Route::middleware('privilege:Kontrak & Invoicing,Setujui')
-        ->post('/{refund}/execute', [RefundController::class, 'execute']);
+        ->post('/{refundId}/execute', [RefundController::class, 'execute']);
 });
 
 // =============================================================================
@@ -629,19 +681,19 @@ Route::prefix('master')->middleware(['auth:sanctum', 'lembaga'])->group(function
 
     // Master Data: PKS Template
     Route::middleware('privilege:Master Data,Lihat')
-        ->get('/pks-templates', [\App\Http\Controllers\Api\PksTemplateController::class, 'index']);
+        ->get('/pks-templates', [PksTemplateController::class, 'index']);
     Route::middleware('privilege:Master Data,Lihat')
-        ->get('/pks-templates/{pksTemplate}', [\App\Http\Controllers\Api\PksTemplateController::class, 'show']);
+        ->get('/pks-templates/{pksTemplate}', [PksTemplateController::class, 'show']);
     Route::middleware('privilege:Master Data,Tambah')
-        ->post('/pks-templates', [\App\Http\Controllers\Api\PksTemplateController::class, 'store']);
+        ->post('/pks-templates', [PksTemplateController::class, 'store']);
     Route::middleware('privilege:Master Data,Ubah')
-        ->put('/pks-templates/{pksTemplate}', [\App\Http\Controllers\Api\PksTemplateController::class, 'update']);
+        ->put('/pks-templates/{pksTemplate}', [PksTemplateController::class, 'update']);
     Route::middleware('privilege:Master Data,Hapus')
-        ->delete('/pks-templates/{pksTemplate}', [\App\Http\Controllers\Api\PksTemplateController::class, 'destroy']);
+        ->delete('/pks-templates/{pksTemplate}', [PksTemplateController::class, 'destroy']);
     Route::middleware('privilege:Master Data,Ubah')
-        ->post('/pks-templates/{pksTemplate}/reset', [\App\Http\Controllers\Api\PksTemplateController::class, 'resetToDefault']);
+        ->post('/pks-templates/{pksTemplate}/reset', [PksTemplateController::class, 'resetToDefault']);
     Route::middleware('privilege:Master Data,Lihat')
-        ->get('/pks-templates/{pksTemplate}/preview-pdf', [\App\Http\Controllers\Api\PksTemplateController::class, 'previewPdf']);
+        ->get('/pks-templates/{pksTemplate}/preview-pdf', [PksTemplateController::class, 'previewPdf']);
 
     // Master Data: Tenaga Ahli
     Route::middleware('privilege:Master Data,Lihat')
@@ -704,6 +756,9 @@ Route::prefix('keuangan')->middleware(['auth:sanctum', 'lembaga'])->group(functi
     // Kas Keluar — daftar pembayaran honor yang sudah dibayar + status jurnalnya
     Route::middleware('privilege:Ledger/Keuangan,Lihat')
         ->get('/ap-honor/kas-keluar', [ApHonorController::class, 'kasKeluar']);
+    // Rekonsiliasi GL vs honor — read-only, tidak mengubah data.
+    Route::middleware('privilege:Ledger/Keuangan,Lihat')
+        ->get('/ap-honor/rekonsiliasi', [ApHonorController::class, 'rekonsiliasi']);
     Route::middleware('privilege:Ledger/Keuangan,Tambah')
         ->post('/ap-honor/payments', [ApHonorController::class, 'createPayment']);
     Route::middleware('privilege:Ledger/Keuangan,Ubah')
@@ -712,14 +767,26 @@ Route::prefix('keuangan')->middleware(['auth:sanctum', 'lembaga'])->group(functi
         ->post('/ap-honor/payments/{id}/approve', [ApHonorController::class, 'approvePayment']);
     Route::middleware('privilege:Ledger/Keuangan,Ubah')
         ->post('/ap-honor/payments/{id}/cancel', [ApHonorController::class, 'cancelPayment']);
+    // Pembatalan ENTITLEMENT honor (hak honor dicabut, jurnal akrual
+    // dibalik) — berbeda dari pembatalan request pembayaran di atas.
+    Route::middleware('privilege:Ledger/Keuangan,Setujui')
+        ->post('/ap-honor/entries/{id}/cancel-entitlement', [ApHonorController::class, 'cancelEntitlement']);
 
     // Hutang PPh 21
     Route::middleware('privilege:Ledger/Keuangan,Lihat')
         ->get('/hutang-pajak/dashboard', [HutangPajakController::class, 'dashboard']);
+    // Rekonsiliasi GL vs subledger — read-only, didaftarkan sebelum
+    // /hutang-pajak/{id} supaya bukan tertangkap sebagai id.
+    Route::middleware('privilege:Ledger/Keuangan,Lihat')
+        ->get('/hutang-pajak/rekonsiliasi', [HutangPajakController::class, 'rekonsiliasi']);
     Route::middleware('privilege:Ledger/Keuangan,Lihat')
         ->get('/hutang-pajak', [HutangPajakController::class, 'index']);
     Route::middleware('privilege:Ledger/Keuangan,Lihat')
         ->get('/hutang-pajak/{id}', [HutangPajakController::class, 'show']);
+    // Verifikasi bukti setor — wajib sebelum setor pajak bisa
+    // dinyatakan lunas. Unggah berkas saja bukan verifikasi.
+    Route::middleware('privilege:Ledger/Keuangan,Ubah')
+        ->post('/hutang-pajak/{id}/bukti-setor', [HutangPajakController::class, 'verifikasiBukti']);
     Route::middleware('privilege:Ledger/Keuangan,Ubah')
         ->post('/hutang-pajak/{id}/lunas', [HutangPajakController::class, 'markLunas']);
 
@@ -756,6 +823,32 @@ Route::prefix('keuangan')->middleware(['auth:sanctum', 'lembaga'])->group(functi
         ->get('/accounting/buku-besar', [AccountingController::class, 'bukuBesar']);
     Route::middleware('privilege:Ledger/Keuangan,Lihat')
         ->get('/accounting/buku-besar/{coaId}', [AccountingController::class, 'bukuBesarDetail']);
+
+    // Laporan keuangan — Neraca Saldo, Neraca, Laba Rugi, Arus Kas
+    Route::middleware('privilege:Ledger/Keuangan,Lihat')
+        ->get('/laporan/neraca-saldo', [LaporanKeuanganController::class, 'neracaSaldo']);
+    Route::middleware('privilege:Ledger/Keuangan,Lihat')
+        ->get('/laporan/neraca', [LaporanKeuanganController::class, 'neraca']);
+    Route::middleware('privilege:Ledger/Keuangan,Lihat')
+        ->get('/laporan/laba-rugi', [LaporanKeuanganController::class, 'labaRugi']);
+    Route::middleware('privilege:Ledger/Keuangan,Lihat')
+        ->get('/laporan/arus-kas', [LaporanKeuanganController::class, 'arusKas']);
+    Route::middleware('privilege:Ledger/Keuangan,Lihat')
+        ->get('/laporan/rekonsiliasi', [LaporanKeuanganController::class, 'rekonsiliasi']);
+
+    // Tutup buku — pembekuan angka per periode
+    Route::middleware('privilege:Ledger/Keuangan,Lihat')
+        ->get('/tutup-buku', [PeriodeTutupController::class, 'index']);
+    Route::middleware('privilege:Ledger/Keuangan,Lihat')
+        ->get('/tutup-buku/tahun/pratinjau', [PeriodeTutupController::class, 'pratinjauTahun']);
+    Route::middleware('privilege:Ledger/Keuangan,Lihat')
+        ->get('/tutup-buku/status', [PeriodeTutupController::class, 'status']);
+    Route::middleware('privilege:Ledger/Keuangan,Lihat')
+        ->get('/tutup-buku/cek', [PeriodeTutupController::class, 'cek']);
+    Route::middleware('privilege:Ledger/Keuangan,Setujui')
+        ->post('/tutup-buku', [PeriodeTutupController::class, 'store']);
+    Route::middleware('privilege:Ledger/Keuangan,Setujui')
+        ->post('/tutup-buku/buka', [PeriodeTutupController::class, 'reopen']);
 
     // Settlement Journal — jurnal otomatis pelunasan AP/AR (Dr Bank, Cr Piutang/Hutang)
     Route::middleware('privilege:Ledger/Keuangan,Lihat')

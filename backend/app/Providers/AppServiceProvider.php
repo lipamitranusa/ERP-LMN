@@ -25,29 +25,64 @@ use App\Models\SiklusAkreditasi;
 use App\Models\SuratTugas;
 use App\Models\TenagaAhli;
 use App\Models\VerifikasiItem;
-use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Http\Request;
-use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Facades\Route;
+use App\Services\AuditService;
+use App\Services\Keuangan\CustomerCreditRollbackGuard;
+use App\Services\Keuangan\JurnalRollbackGuard;
+use App\Services\Keuangan\TaxProvenanceRollbackGuard;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Events\MigrationsStarted;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->singleton(\App\Services\AuditService::class, function ($app) {
-            return new \App\Services\AuditService($app->make(Request::class));
+        $this->app->singleton(AuditService::class, function ($app) {
+            return new AuditService($app->make(Request::class));
         });
     }
 
     public function boot(): void
     {
+        // Penjaga rollback migrasi penomoran jurnal (Batch B.1).
+        //
+        // `migrate:rollback` dan `migrate:reset` membongkar skema mulai
+        // dari migrasi terbaru. Bila penomoran jurnal sudah dipakai,
+        // rollback seperti itu akan meninggalkan skema setengah bongkar.
+        // Penjaga ini menolak rollback **sebelum** satu pun `down()`
+        // berjalan — sehingga tidak ada perubahan skema yang terjadi
+        // ketika rollback ditolak.
+        Event::listen(MigrationsStarted::class, function (MigrationsStarted $event): void {
+            if ($event->method !== 'down') {
+                return;
+            }
+
+            JurnalRollbackGuard::jagaPerintahRollback($event->options);
+
+            // Penjaga yang sama untuk fondasi customer credit (Batch
+            // C.1B-M). M-7 dan M-12 adalah satu unit skema; keduanya
+            // diblokir bila sudah ada bukti keuangan.
+            CustomerCreditRollbackGuard::jagaPerintahRollback($event->options);
+
+            // Penjaga fondasi provenance pajak (Batch C.3B). M-15 dan M-16
+            // adalah satu unit skema; M-15 membongkar kolom provenance
+            // yang sudah tercatat dan memulihkan NOT NULL, sehingga
+            // ditolak bila ada kewajiban pajak yang sudah membawa
+            // provenance.
+            TaxProvenanceRollbackGuard::jagaPerintahRollback($event->options);
+        });
+
         // ── Perf safety net: throw kalau ada lazy load di non-production ──
         // Mengubah N+1 yang tidak terlihat menjadi exception yang langsung
         // menunjuk ke controller/model yang harus di-fix dengan with()/withCount().
         // Di production di-skip agar tidak menambah overhead runtime.
-        \Illuminate\Database\Eloquent\Model::preventLazyLoading(! app()->isProduction());
+        Model::preventLazyLoading(! app()->isProduction());
 
         RateLimiter::for('login', fn (Request $request) => Limit::perMinute(10)->by(strtolower((string) $request->input('login')).'|'.$request->ip()));
         // UUID route model binding
@@ -98,4 +133,3 @@ class AppServiceProvider extends ServiceProvider
         ]);
     }
 }
-

@@ -11,7 +11,9 @@ function readInitialTheme() {
   let saved = null;
   try {
     saved = localStorage.getItem(THEME_KEY);
-  } catch {}
+  } catch {
+    // localStorage tidak tersedia (mode privat / storage diblokir) — pakai preferensi sistem.
+  }
   const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   const isDark = saved === "dark" || (!saved && prefersDark);
   return isDark ? "dark" : "light";
@@ -37,7 +39,9 @@ export function useTheme() {
     }
     try {
       localStorage.setItem(THEME_KEY, theme);
-    } catch {}
+    } catch {
+      // Penyimpanan diblokir — tema hanya berlaku untuk sesi ini.
+    }
   }, [theme]);
 
   const toggleTheme = () => setTheme(t => (t === "dark" ? "light" : "dark"));

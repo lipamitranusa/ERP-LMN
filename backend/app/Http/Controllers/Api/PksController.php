@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\AkunPengguna;
 use App\Models\BiayaPerJenisFaskes;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
@@ -12,14 +11,15 @@ use App\Models\SiklusAkreditasi;
 use App\Services\AttachmentService;
 use App\Services\AuditService;
 use App\Services\Keuangan\AccrualJournalService;
+use App\Services\Keuangan\InvoiceRevisionClassification;
 use App\Services\Keuangan\LedgerService;
 use App\Services\Pks\PksDocxGenerator;
 use App\Services\Pks\PksPdfGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class PksController extends Controller
 {
@@ -41,8 +41,10 @@ class PksController extends Controller
 
         // Kartu invoice di modal detail PKS memakai total_diterima & sisa_tagihan.
         if ($pks->invoice) {
-            $pks->invoice->total_diterima = $pks->invoice->totalDiterima();
-            $pks->invoice->sisa_tagihan = $pks->invoice->sisaTagihan();
+            $settlement = $pks->invoice->settlementRingkasan();
+            $pks->invoice->total_diterima = (float) $settlement['kas'];
+            $pks->invoice->total_kredit = (float) $settlement['kredit'];
+            $pks->invoice->sisa_tagihan = (float) $settlement['sisa'];
         }
 
         return response()->json(['data' => $pks]);
@@ -57,6 +59,7 @@ class PksController extends Controller
         $this->ensureSameLembaga($pks);
         $pks->load(['siklus.faskes.jenisFaskes']);
         $items = $this->getRincianBiaya($pks);
+
         return response()->json([
             'data' => [
                 'pks_id' => $pks->id,
@@ -78,6 +81,7 @@ class PksController extends Controller
         if (! $faskes || ! $faskes->jenis_faskes_id) {
             return [];
         }
+
         return BiayaPerJenisFaskes::where('jenis_faskes_id', $faskes->jenis_faskes_id)
             ->where('status', 'aktif')
             ->orderBy('nama_biaya')
@@ -126,9 +130,9 @@ class PksController extends Controller
             $s = (string) $request->string('search');
             $query->where(function ($q) use ($s) {
                 $q->where('nomor_pks', 'like', '%'.$s.'%')
-                  ->orWhereHas('siklus.faskes', function ($fq) use ($s) {
-                      $fq->where('nama', 'like', '%'.$s.'%');
-                  });
+                    ->orWhereHas('siklus.faskes', function ($fq) use ($s) {
+                        $fq->where('nama', 'like', '%'.$s.'%');
+                    });
             });
         }
 
@@ -145,6 +149,7 @@ class PksController extends Controller
             $pks->total_diterima = $invoice ? (float) $invoice->totalDiterima() : 0;
             // Estimasi tagihan dari master biaya (untuk draft PKS yang belum punya invoice)
             $pks->estimasi_tagihan = $this->hitungEstimasiTagihan($pks);
+
             return $pks;
         });
 
@@ -161,6 +166,7 @@ class PksController extends Controller
         if (! $faskes || ! $faskes->jenis_faskes_id) {
             return 0.0;
         }
+
         return (float) BiayaPerJenisFaskes::where('jenis_faskes_id', $faskes->jenis_faskes_id)
             ->where('status', 'aktif')
             ->sum('jumlah');
@@ -169,6 +175,7 @@ class PksController extends Controller
     public function bySiklus(SiklusAkreditasi $siklus): JsonResponse
     {
         $pks = $siklus->pks()->where('status', '!=', Pks::STATUS_DRAFT)->first();
+
         return response()->json(['data' => $pks ? [$pks] : []]);
     }
 
@@ -184,7 +191,7 @@ class PksController extends Controller
         $query = SiklusAkreditasi::with(['faskes.jenisFaskes', 'lembaga'])
             ->where(function ($q) {
                 $q->where('status_kelengkapan', 'lengkap')
-                  ->orWhere('status', 'verifikasi');
+                    ->orWhere('status', 'verifikasi');
             })
             ->whereDoesntHave('pks')
             ->orderBy('tanggal_pengajuan', 'desc');
@@ -215,7 +222,7 @@ class PksController extends Controller
         if ($pks->path_lampiran_pdf && $this->attachment->exists($pks->path_lampiran_pdf)) {
             return $this->attachment->response(
                 $pks->path_lampiran_pdf,
-                $pks->lampiran_nama_asli ?? ('Lampiran-PKS-' . ($pks->nomor_pks ?? $pks->id) . '.pdf')
+                $pks->lampiran_nama_asli ?? ('Lampiran-PKS-'.($pks->nomor_pks ?? $pks->id).'.pdf')
             );
         }
 
@@ -224,7 +231,8 @@ class PksController extends Controller
             $pks->path_pdf = $this->pdfGen->generate($pks);
             $pks->save();
         }
-        return $this->attachment->response($pks->path_pdf, 'PKS-' . ($pks->nomor_pks ?? $pks->id) . '.pdf');
+
+        return $this->attachment->response($pks->path_pdf, 'PKS-'.($pks->nomor_pks ?? $pks->id).'.pdf');
     }
 
     public function downloadDocx(Pks $pks)
@@ -235,9 +243,10 @@ class PksController extends Controller
             $pks->path_docx = $this->docxGen->generate($pks);
             $pks->save();
         }
+
         return $this->attachment->response(
             $pks->path_docx,
-            'PKS-' . ($pks->nomor_pks ?? $pks->id) . '.docx'
+            'PKS-'.($pks->nomor_pks ?? $pks->id).'.docx'
         );
     }
 
@@ -247,9 +256,10 @@ class PksController extends Controller
         if (! $pks->path_signed_pdf || ! $this->attachment->exists($pks->path_signed_pdf)) {
             return response()->json(['message' => 'File signed PDF tidak ditemukan.'], 404);
         }
+
         return $this->attachment->response(
             $pks->path_signed_pdf,
-            'PKS-Tertanda-' . str_replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], '-', $pks->nomor_pks ?? $pks->id) . '.pdf'
+            'PKS-Tertanda-'.str_replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], '-', $pks->nomor_pks ?? $pks->id).'.pdf'
         );
     }
 
@@ -281,7 +291,7 @@ class PksController extends Controller
         return DB::transaction(function () use ($siklus, $user, $data) {
             $nomorPks = ! empty($data['nomor_pks'])
                 ? $data['nomor_pks']
-                : 'PKS/' . now()->format('Y') . '/' . strtoupper(Str::random(8));
+                : 'PKS/'.now()->format('Y').'/'.strtoupper(Str::random(8));
 
             $pks = Pks::create([
                 'siklus_id' => $siklus->id,
@@ -309,7 +319,7 @@ class PksController extends Controller
     {
         $this->ensureSameLembaga($pks);
         $data = $request->validate([
-            'nomor_pks' => 'required|string|max:50|unique:pks,nomor_pks,' . $pks->id,
+            'nomor_pks' => 'required|string|max:50|unique:pks,nomor_pks,'.$pks->id,
         ]);
 
         $before = $pks->nomor_pks;
@@ -480,12 +490,49 @@ class PksController extends Controller
 
         $data = $request->validate([
             'alasan' => 'required|string|max:500',
+            'klasifikasi' => 'nullable|string|in:'.implode(',', InvoiceRevisionClassification::SEMUA),
+            'bukti_klasifikasi' => 'required_with:klasifikasi|string|max:1000',
         ]);
 
         $user = $request->user();
         $invoice = $pks->invoice;
+        $klasifikasi = $data['klasifikasi'] ?? null;
 
-        return DB::transaction(function () use ($pks, $data, $user, $invoice) {
+        // Koreksi moneter belum diputuskan akuntan (ADR-19 / E4). Jalur ini
+        // ditolak terbuka — bukan dengan mengarang expectation akuntansi.
+        if ($klasifikasi === InvoiceRevisionClassification::MONETARI) {
+            return response()->json([
+                'message' => InvoiceRevisionClassification::PESAN_MONETARI_DIBLOKIR,
+                'klasifikasi' => $klasifikasi,
+            ], 422);
+        }
+
+        // Revisi administratif: hanya dokumen yang dikoreksi. Kewajiban
+        // ekonomi tidak berubah, jadi invoice tetap aktif dan tidak ada
+        // jurnal keuangan yang dibuat sama sekali (E5).
+        if ($klasifikasi === InvoiceRevisionClassification::ADMINISTRATIF) {
+            return DB::transaction(function () use ($pks, $data, $invoice) {
+                $pks->update(['status' => 'direvisi']);
+
+                $this->audit->log('pks.revisi.administrasi', 'Pks', $pks->id, [
+                    'klasifikasi' => InvoiceRevisionClassification::ADMINISTRATIF,
+                    'alasan' => $data['alasan'],
+                    'bukti_klasifikasi' => $data['bukti_klasifikasi'],
+                    'invoice_tetap_aktif' => true,
+                ]);
+
+                return response()->json([
+                    'data' => $pks->fresh(),
+                    'invoice' => $invoice?->fresh(),
+                    'adjustment_entry' => null,
+                    'klasifikasi' => InvoiceRevisionClassification::ADMINISTRATIF,
+                    'message' => 'PKS ditandai direvisi. Revisi administratif tidak mengubah kewajiban '
+                        .'ekonomi: invoice tetap aktif dan tidak ada jurnal keuangan yang dibuat.',
+                ]);
+            });
+        }
+
+        return DB::transaction(function () use ($pks, $data, $invoice, $klasifikasi) {
             $pks->update(['status' => 'direvisi']);
 
             $adjustment = null;
@@ -494,6 +541,7 @@ class PksController extends Controller
                     invoice: $invoice,
                     alasan: $data['alasan'],
                     pksRevisiId: $pks->id,
+                    klasifikasi: $klasifikasi,
                 );
                 $adjustment = $result['adjustment_entry'];
             }
@@ -504,6 +552,7 @@ class PksController extends Controller
                 'data' => $pks->fresh(),
                 'invoice' => $invoice?->fresh(),
                 'adjustment_entry' => $adjustment,
+                'klasifikasi' => $klasifikasi ?? InvoiceRevisionClassification::EKONOMI,
                 'message' => 'PKS ditandai direvisi. Invoice terkait ditandai superseded. Buat PKS baru untuk siklus ini jika diperlukan.',
             ]);
         });
@@ -524,20 +573,42 @@ class PksController extends Controller
 
         $data = $request->validate([
             'alasan' => 'required|string|max:500',
+            'klasifikasi' => 'nullable|string|in:'.implode(',', InvoiceRevisionClassification::SEMUA),
+            'bukti_klasifikasi' => 'required_with:klasifikasi|string|max:1000',
         ]);
 
         $user = $request->user();
         $invoice = $pks->invoice;
+        $klasifikasi = $data['klasifikasi'] ?? null;
 
-        return DB::transaction(function () use ($pks, $data, $user, $invoice) {
+        // Pembatalan PKS mengubah kewajiban ekonomi pelanggan, sehingga
+        // revisi administratif tidak berlaku di jalur ini.
+        if ($klasifikasi === InvoiceRevisionClassification::MONETARI) {
+            return response()->json([
+                'message' => InvoiceRevisionClassification::PESAN_MONETARI_DIBLOKIR,
+                'klasifikasi' => $klasifikasi,
+            ], 422);
+        }
+
+        if ($klasifikasi === InvoiceRevisionClassification::ADMINISTRATIF) {
+            return response()->json([
+                'message' => 'Pembatalan PKS mengubah kewajiban ekonomi pelanggan dan tidak dapat '
+                    .'diklasifikasikan sebagai revisi administratif. Gunakan revisi untuk koreksi '
+                    .'dokumen tanpa perubahan ekonomi.',
+                'klasifikasi' => $klasifikasi,
+            ], 422);
+        }
+
+        return DB::transaction(function () use ($pks, $data, $invoice, $klasifikasi) {
             $pks->update(['status' => Pks::STATUS_EXPIRED]);
 
             $adjustment = null;
             if ($invoice && $invoice->status !== Invoice::STATUS_SUPERSEDED) {
                 $result = $this->ledger->tandaiInvoiceSuperseded(
                     invoice: $invoice,
-                    alasan: 'PKS dibatalkan: ' . $data['alasan'],
+                    alasan: 'PKS dibatalkan: '.$data['alasan'],
                     pksRevisiId: $pks->id,
+                    klasifikasi: $klasifikasi,
                 );
                 $adjustment = $result['adjustment_entry'];
             }
@@ -548,6 +619,7 @@ class PksController extends Controller
                 'data' => $pks->fresh(),
                 'invoice' => $invoice?->fresh(),
                 'adjustment_entry' => $adjustment,
+                'klasifikasi' => $klasifikasi ?? InvoiceRevisionClassification::EKONOMI,
             ]);
         });
     }
@@ -603,7 +675,7 @@ class PksController extends Controller
             return $existingInvoice;
         }
 
-        $nomorInvoice = 'INV/' . now()->format('Y') . '/' . strtoupper(Str::random(8));
+        $nomorInvoice = 'INV/'.now()->format('Y').'/'.strtoupper(Str::random(8));
 
         $invoice = Invoice::create([
             'pks_id' => $pks->id,
@@ -623,7 +695,7 @@ class PksController extends Controller
         if ($faskes && $faskes->jenis_faskes_id) {
             $biayaList = BiayaPerJenisFaskes::where('jenis_faskes_id', $faskes->jenis_faskes_id)
                 ->where('status', 'aktif')
-                -> orderBy('nama_biaya')
+                ->orderBy('nama_biaya')
                 ->get();
         }
 
@@ -648,12 +720,18 @@ class PksController extends Controller
         // Jurnal akrual pendapatan: Dr Piutang Usaha / Cr Pendapatan.
         // Jurnal settlement (BKM) hanya ada saat kas benar-benar masuk,
         // jadi tanpa jurnal ini laporan laba rugi selalu kosong.
-        try {
-            $this->accrual->recordPendapatanInvoice($invoice->fresh(), $pks->dibuat_oleh);
-        } catch (\Throwable $e) {
-            \Log::warning('akrual.pendapatan.failed', [
-                'invoice_id' => $invoice->id,
-                'error' => $e->getMessage(),
+        //
+        // Kegagalan jurnal tidak boleh disembunyikan: invoice yang terbit
+        // tanpa pengakuan pendapatan membuat neraca saldo salah, dan
+        // pemanggil akan melihat transaksi "sukses" padahal tidak
+        // terbukukan. Exception di sini membatalkan seluruh transaksi
+        // (invoice ikut batal terbit).
+        $jurnalAkrual = $this->accrual->recordPendapatanInvoice($invoice->fresh(), $pks->dibuat_oleh);
+
+        if ($jurnalAkrual === null && $totalTagihan > 0) {
+            throw ValidationException::withMessages([
+                'jurnal' => 'Jurnal akrual pendapatan tidak dapat dibuat. '
+                    .'Pastikan akun 1105 (Piutang Usaha) dan 4101 (Pendapatan) tersedia dan aktif untuk lembaga ini.',
             ]);
         }
 

@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\PembayaranHonor;
+use App\Models\LedgerEntry;
 use App\Services\Keuangan\ApHonorService;
+use App\Services\Keuangan\HonorEntitlementService;
+use App\Services\Keuangan\HonorReconciliationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
 
 /**
  * ApHonorController — REST API untuk Accounts Payable honor
@@ -18,8 +21,17 @@ use Illuminate\Http\Request;
  *   - Setujui: approve pembayaran
  *   - Ubah: cancel pembayaran
  */
-class ApHonorController extends Controller
+class ApHonorController extends Controller implements HasMiddleware
 {
+    public static function middleware(): array
+    {
+        return [static function (Request $request, \Closure $next) {
+            abort_if($request->user()?->activeLembagaId() === null, 404);
+
+            return $next($request);
+        }];
+    }
+
     public function __construct(private ApHonorService $service) {}
 
     /**
@@ -135,6 +147,7 @@ class ApHonorController extends Controller
         if (! $data) {
             return response()->json(['message' => 'Pembayaran tidak ditemukan.'], 404);
         }
+
         return response()->json(['data' => $data]);
     }
 
@@ -242,6 +255,7 @@ class ApHonorController extends Controller
         if (! $result['success']) {
             return response()->json(['message' => $result['error']], 422);
         }
+
         return response()->json([
             'data' => $this->service->getPayment($id),
             'info' => $result['info'] ?? null,
@@ -249,8 +263,22 @@ class ApHonorController extends Controller
     }
 
     /**
+     * GET /api/keuangan/ap-honor/rekonsiliasi
+     *
+     * Rekonsiliasi read-only GL ↔ honor. Tidak mengubah data apa pun.
+     */
+    public function rekonsiliasi(): JsonResponse
+    {
+        return response()->json([
+            'data' => app(HonorReconciliationService::class)->rekonsiliasi(),
+        ]);
+    }
+
+    /**
      * POST /api/keuangan/ap-honor/payments/{id}/cancel
      * Body: { alasan }
+     *
+     * Membatalkan REQUEST pembayaran. Entitlement honor tetap sah.
      */
     public function cancelPayment(Request $request, string $id): JsonResponse
     {
@@ -267,6 +295,48 @@ class ApHonorController extends Controller
         if (! $result['success']) {
             return response()->json(['message' => $result['error']], 422);
         }
+
         return response()->json(['data' => $this->service->getPayment($id)]);
+    }
+
+    /**
+     * POST /api/keuangan/ap-honor/entries/{id}/cancel-entitlement
+     * Body: { alasan }
+     *
+     * Membatalkan ENTITLEMENT honor: hak honor dicabut dan jurnal akrual
+     * aslinya dibalik (tanpa pergerakan kas). Berbeda dari pembatalan
+     * request pembayaran — di sana entitlement tetap sah.
+     */
+    public function cancelEntitlement(Request $request, string $id): JsonResponse
+    {
+        $data = $request->validate([
+            'alasan' => 'required|string|min:3|max:500',
+        ]);
+
+        $userId = $request->user()?->id;
+        if (! $userId) {
+            return response()->json(['message' => 'Tidak terautentikasi.'], 401);
+        }
+
+        $entry = LedgerEntry::find($id);
+        if (! $entry) {
+            return response()->json(['message' => 'Honor entry tidak ditemukan.'], 404);
+        }
+
+        $result = app(HonorEntitlementService::class)->cancelEntitlement($entry, $userId, $data['alasan']);
+        if (! $result['success']) {
+            return response()->json(['message' => $result['error']], 422);
+        }
+
+        return response()->json([
+            'data' => [
+                'ledger_entry_id' => $result['entry']?->id,
+                'status_pembayaran' => $result['entry']?->status_pembayaran,
+                'jurnal_pembalik' => $result['jurnal']?->nomor,
+                'state_awal' => $result['state_awal'] ?? null,
+                'state_baru' => $result['state_baru'] ?? null,
+            ],
+            'info' => $result['info'] ?? null,
+        ]);
     }
 }

@@ -79,7 +79,7 @@ try {
   # Impor HTML Word membuat gambar sebagai tautan ke file di disk. Agar
   # DOCX mandiri, tiap penanda [[IMG-nnn]] diganti InlineShape yang
   # benar-benar tertanam (LinkToFile = false).
-  $images = Get-Content $Manifest -Raw | ConvertFrom-Json
+  $images = Get-Content $Manifest -Raw -Encoding UTF8 | ConvertFrom-Json
   $imgWidth = $word.CentimetersToPoints(16.4)
   $inserted = 0
   foreach ($prop in $images.PSObject.Properties) {

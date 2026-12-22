@@ -2,54 +2,39 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\PenugasanController;
 use App\Models\AkunPengguna;
 use App\Models\Faskes;
 use App\Models\HistoriAntrianPenugasan;
 use App\Models\KonfigurasiPenugasan;
-use App\Models\Lembaga;
 use App\Models\LaporanKendala;
+use App\Models\LaporanPengerjaan;
+use App\Models\Lembaga;
 use App\Models\Penugasan;
 use App\Models\SiklusAkreditasi;
 use App\Models\SuratTugas;
 use App\Models\TenagaAhli;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Fixtures\WorkflowFixtures;
 use Tests\TestCase;
 
 class PenugasanModuleTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WorkflowFixtures;
 
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('local');
-        $this->seed(DatabaseSeeder::class);
+        $this->seedWorkflowFixtures();
 
-        // FR-3.7: Exclude ALL seeded surveiors from queue tests by marking them as
-        // "sedang_bertugas". Seed data creates NS-0001 through NS-0005 as aktif
-        // surveiors with their own HistoriAntrianPenugasan entries. NS-0008 (peran='kedua')
-        // also needs exclusion since it has nomor_urut=0 and would win over test TAs.
-        // We must exclude all of them so only the test-created TA1/TA2 appear in the eligible queue.
-        // Verifikator (NS-0002 role) has no FR-3.7 block, so we just bump their
-        // histori nomor_urut to 999 to ensure test verifikators win the sort.
-        $demoSurveiors = TenagaAhli::whereIn('nomor_induk_surveior', [
-            'NS-0001', 'NS-0003', 'NS-0004', 'NS-0005', 'NS-0008',
-        ])->where('status_penugasan_saat_ini', '!=', 'sedang_bertugas')->get();
-        foreach ($demoSurveiors as $demo) {
-            $demo->forceFill(['status_penugasan_saat_ini' => 'sedang_bertugas'])->save();
-            HistoriAntrianPenugasan::where('tenaga_ahli_id', $demo->id)
-                ->where('peran', 'surveior')
-                ->update(['nomor_urut' => 999]);
-        }
-        $demoVerifikator = TenagaAhli::where('nomor_induk_surveior', 'NS-0002')->first();
-        if ($demoVerifikator) {
-            HistoriAntrianPenugasan::where('tenaga_ahli_id', $demoVerifikator->id)
-                ->where('peran', 'verifikator')
-                ->update(['nomor_urut' => 999]);
-        }
+        // FR-3.7: keluarkan seluruh tenaga ahli hasil seeder dari antrean
+        // supaya kandidat milik test adalah satu-satunya yang tersisa.
+        // Daftar nominal seeding lama (NS-0001, SRV-0002, ...) cepat usang.
+        $this->excludeSeededTenagaAhliFromQueue();
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
@@ -62,24 +47,27 @@ class PenugasanModuleTest extends TestCase
     private function actingAsSurveior(): static
     {
         $user = AkunPengguna::where('email', 'ns-0001@surveyor.local')->firstOrFail();
+
         return $this->actingAs($user, 'sanctum');
     }
 
     private function actingAsVerifikator(): static
     {
         $user = AkunPengguna::where('email', 'ns-0002@surveyor.local')->firstOrFail();
+
         return $this->actingAs($user, 'sanctum');
     }
 
     private function actingAsSDM(): static
     {
         $user = AkunPengguna::where('email', 'sdm@lembaga.local')->firstOrFail();
+
         return $this->actingAs($user, 'sanctum');
     }
 
     private function createSiklus(): SiklusAkreditasi
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskes = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes;
 
         return SiklusAkreditasi::create([
@@ -127,7 +115,7 @@ class PenugasanModuleTest extends TestCase
             'diterbitkan_oleh' => AkunPengguna::where('email', 'admin@erp.local')->first()->id,
         ]);
 
-        Storage::disk('local')->assertExists($resp->json('data.path_pdf'));
+        Storage::disk('r2')->assertExists($resp->json('data.path_pdf'));
     }
 
     public function test_surat_tugas_generates_sequential_nomor_surat(): void
@@ -142,6 +130,7 @@ class PenugasanModuleTest extends TestCase
             'status_penugasan_saat_ini' => 'tidak_bertugas',
         ]);
 
+        $penugasanIds = [];
         for ($i = 1; $i <= 3; $i++) {
             $p = Penugasan::create([
                 'id' => (string) Str::uuid(),
@@ -155,11 +144,12 @@ class PenugasanModuleTest extends TestCase
                 'penugasan_id' => $p->id,
             ]);
             $resp->assertCreated();
+            $penugasanIds[] = $p->id;
         }
 
-        $all = SuratTugas::all();
-        $this->assertEquals(3, $all->count());
-        $this->assertStringContainsString('ST-', $all[0]->nomor_surat);
+        $all = SuratTugas::whereIn('penugasan_id', $penugasanIds)->get();
+        $this->assertCount(3, $all);
+        $this->assertStringContainsString('ST-', $all->first()->nomor_surat);
     }
 
     public function test_duplicate_surat_tugas_for_same_penugasan_rejected(): void
@@ -628,7 +618,7 @@ class PenugasanModuleTest extends TestCase
             'jenis' => 'survei',
             'status' => 'selesai',
         ]);
-        $laporanSurvei = \App\Models\LaporanPengerjaan::create([
+        $laporanSurvei = LaporanPengerjaan::create([
             'id' => (string) Str::uuid(),
             'penugasan_id' => $penugasanSurvei->id,
             'tanggal_laporan' => now()->toDateString(),
@@ -652,7 +642,7 @@ class PenugasanModuleTest extends TestCase
             'jenis' => 'verifikasi',
         ]);
 
-        $this->assertNotEquals(422, $resp->status(), 'Got 422: ' . $resp->json('message'));
+        $this->assertNotEquals(422, $resp->status(), 'Got 422: '.$resp->json('message'));
         $resp->assertCreated();
         // Verifikator NIS-G1 already has aktif verifikasi on this siklus → skipped.
         // Next eligible is NS-0006 or NS-0007 (both from seeder with nomor_urut=0).
@@ -742,9 +732,9 @@ class PenugasanModuleTest extends TestCase
     public function test_batas_periode_activated_3_queues_third_surveior(): void
     {
         // Aktifkan batas = 3
-        $cfg = KonfigurasiPenugasan::where('kunci', 'batas_periode_aktif')->first();
+        $cfg = KonfigurasiPenugasan::withoutGlobalScope('lembaga')->where('kunci', 'batas_periode_aktif')->firstOrFail();
         $cfg->forceFill(['nilai' => '1'])->save();
-        $cfgNilai = KonfigurasiPenugasan::where('kunci', 'batas_periode_nilai')->first();
+        $cfgNilai = KonfigurasiPenugasan::withoutGlobalScope('lembaga')->where('kunci', 'batas_periode_nilai')->firstOrFail();
         $cfgNilai->forceFill(['nilai' => '3'])->save();
 
         $siklus = $this->createSiklus();
@@ -1051,5 +1041,95 @@ class PenugasanModuleTest extends TestCase
 
         $resp->assertStatus(422)
             ->assertJsonFragment(['message' => 'Tenaga ahli Surveior Pengganti Sibuk sedang bertugas di siklus lain dan tidak dapat dipilih.']);
+    }
+
+    public function test_s1_period_overrides_are_stored_once_and_resolved_per_tenant(): void
+    {
+        $path = '/api/sdm/konfigurasi-penugasan';
+        $id = session('lembaga_id');
+        $other = Lembaga::where('id', '!=', $id)->firstOrFail()->id;
+        $global = ['kunci' => 'batas_periode_aktif', 'lembaga_id' => null];
+        DB::table('konfigurasi_penugasan')->where($global)->update(['nilai' => '1']);
+        KonfigurasiPenugasan::set('batas_periode_nilai', '9', $other);
+
+        $this->actingAsSDM()->getJson($path)->assertOk()->assertJsonPath('data.0.nilai', '1')
+            ->assertJsonPath('data.1.kunci', 'batas_periode_nilai');
+        foreach ([false, 0] as $flag) {
+            $this->putJson($path, ['batas_periode_aktif' => $flag])->assertOk()->assertJsonPath('data.0.nilai', '0');
+        }
+        $this->getJson($path)->assertOk()->assertJsonPath('data.0.lembaga_id', $id)->assertJsonPath('data.0.nilai', '0');
+        $this->assertSame(1, KonfigurasiPenugasan::where('kunci', 'batas_periode_aktif')->count());
+        $this->assertDatabaseHas('konfigurasi_penugasan', $global + ['nilai' => '1']);
+        $this->assertDatabaseHas('konfigurasi_penugasan', ['lembaga_id' => $other, 'kunci' => 'batas_periode_nilai', 'nilai' => '9']);
+        $this->assertDatabaseMissing('konfigurasi_penugasan', ['lembaga_id' => $other, 'kunci' => 'batas_periode_aktif']);
+        $this->actingAsAdmin()->getJson($path.'?lembaga_id='.$other)->assertOk()
+            ->assertJsonPath('data.0.nilai', '1')->assertJsonPath('data.1.nilai', '9');
+    }
+
+    public function test_s1_invalid_setting_or_tenant_cannot_write(): void
+    {
+        $path = '/api/sdm/konfigurasi-penugasan';
+        $id = session('lembaga_id');
+        $other = Lembaga::where('id', '!=', $id)->firstOrFail()->id;
+        $this->actingAsSDM()->putJson($path, ['batas_periode_aktif' => '1', 'batas_periode_nilai' => 0])->assertUnprocessable();
+        $this->putJson($path, ['unsupported' => '1'])->assertUnprocessable();
+        $this->putJson($path, ['batas_periode_aktif' => 'yes'])->assertUnprocessable();
+        $this->putJson($path, ['lembaga_id' => $other, 'batas_periode_aktif' => '1'])->assertUnprocessable();
+        $this->putJson($path.'?lembaga_id='.Str::uuid(), ['batas_periode_aktif' => '1'])->assertForbidden();
+        $this->actingAsSurveior()->putJson($path, ['batas_periode_aktif' => '1'])->assertForbidden();
+        foreach ([$id, $other] as $tenant) {
+            $this->assertDatabaseMissing('konfigurasi_penugasan', ['lembaga_id' => $tenant, 'kunci' => 'batas_periode_aktif']);
+        }
+    }
+
+    public function test_s1_missing_tenant_and_missing_effective_setting_are_rejected(): void
+    {
+        $path = '/api/sdm/konfigurasi-penugasan';
+        $this->actingAsSDM();
+        DB::table('konfigurasi_penugasan')->whereNull('lembaga_id')->where('kunci', 'batas_periode_nilai')->delete();
+        $this->getJson($path)->assertUnprocessable();
+        $user = auth('sanctum')->user();
+        $user->lembagas()->detach();
+        $user->forceFill(['lembaga_id' => null])->save();
+        session()->forget('lembaga_id');
+        $this->getJson($path)->assertForbidden();
+    }
+
+    public function test_s1_assignment_candidates_follow_saved_period_toggle(): void
+    {
+        $siklus = $this->createSiklus();
+        $ta = TenagaAhli::create([
+            'nomor_induk_surveior' => 'S1-CANDIDATE', 'nama' => 'Candidate',
+            'peran' => 'surveior', 'status_aktif' => 'Aktif', 'status_penugasan_saat_ini' => 'tidak_bertugas',
+            'batas_penugasan_per_periode' => 1,
+        ]);
+        foreach (['1', '0'] as $flag) {
+            $this->actingAsSDM()->putJson('/api/sdm/konfigurasi-penugasan', ['batas_periode_aktif' => $flag])->assertOk();
+            $eligible = PenugasanController::getEligibleCandidatesFor($siklus, 'surveior');
+            $this->assertSame($flag === '0', $eligible->contains('id', $ta->id));
+        }
+    }
+
+    public function test_s1_second_setting_write_failure_rolls_back_first_override(): void
+    {
+        $id = session('lembaga_id');
+        $fault = new \RuntimeException('QA second setting write interrupted');
+        KonfigurasiPenugasan::saving(static function (KonfigurasiPenugasan $setting) use ($fault) {
+            if ($setting->kunci === 'batas_periode_nilai') {
+                throw $fault;
+            }
+        });
+        $this->withoutExceptionHandling();
+        try {
+            $this->actingAsSDM()->putJson('/api/sdm/konfigurasi-penugasan', [
+                'batas_periode_aktif' => '1', 'batas_periode_nilai' => 5,
+            ]);
+            $this->fail('The second write should fail.');
+        } catch (\RuntimeException $caught) {
+            $this->assertSame($fault, $caught);
+        }
+        foreach (KonfigurasiPenugasan::PERIOD_KEYS as $key) {
+            $this->assertDatabaseMissing('konfigurasi_penugasan', ['lembaga_id' => $id, 'kunci' => $key]);
+        }
     }
 }

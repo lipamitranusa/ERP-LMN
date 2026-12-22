@@ -10,17 +10,17 @@ use App\Models\Lembaga;
 use App\Models\Penugasan;
 use App\Models\Pks;
 use App\Models\SiklusAkreditasi;
+use App\Models\TenagaAhli;
 use App\Services\Keuangan\PiutangService;
-use Carbon\Carbon;
 use Database\Seeders\AkunPenggunaSeeder;
-use Database\Seeders\DefaultPrivilegesSeeder;
 use Database\Seeders\FaskesSeeder;
+use Database\Seeders\JenisFaskesSeeder;
 use Database\Seeders\KonfigurasiPajakSeeder;
 use Database\Seeders\LembagaSeeder;
-use Database\Seeders\MenuActionsTableSeeder;
-use Database\Seeders\RolesTableSeeder;
+use Database\Seeders\MenuActionsSeeder;
+use Database\Seeders\RolePrivilegesSeeder;
+use Database\Seeders\RolesSeeder;
 use Database\Seeders\TenagaAhliSeeder;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -36,14 +36,22 @@ class PiutangDashboardTest extends TestCase
         // Skip DummyTransaksiSeeder which creates extra invoices that pollute
         // the isolated test DB and inflate PiutangService counts.
         $this->seed([
-            MenuActionsTableSeeder::class,
-            RolesTableSeeder::class,
-            DefaultPrivilegesSeeder::class,
+            MenuActionsSeeder::class,
+            RolesSeeder::class,
+            RolePrivilegesSeeder::class,
             LembagaSeeder::class,
+            JenisFaskesSeeder::class,
             FaskesSeeder::class,
             TenagaAhliSeeder::class,
             AkunPenggunaSeeder::class,
             KonfigurasiPajakSeeder::class,
+        ]);
+
+        // Tenant context wajib: model yang dibuat test harus menempel pada
+        // lemma yang sama dengan session, kalau tidak global scope
+        // `BelongsToLembaga` menyembunyikannya dari endpoint yang diuji.
+        session([
+            'lembaga_id' => AkunPengguna::where('email', 'admin@erp.local')->firstOrFail()->lembaga_id,
         ]);
     }
 
@@ -58,7 +66,7 @@ class PiutangDashboardTest extends TestCase
             'alamat' => 'Jl. Test',
             'status' => 'Aktif',
             'telepon' => '081234567890',
-            'email' => Str::random(5) . '@example.com',
+            'email' => Str::random(5).'@example.com',
         ]);
     }
 
@@ -69,7 +77,7 @@ class PiutangDashboardTest extends TestCase
         ?string $dueDate = null,
         float $diterima = 0,
     ): Invoice {
-        $lembaga = Lembaga::first();
+        $lembaga = Lembaga::findOrFail(session('lembaga_id'));
         $siklus = SiklusAkreditasi::create([
             'id' => (string) Str::uuid(),
             'faskes_id' => $faskes->id,
@@ -82,7 +90,7 @@ class PiutangDashboardTest extends TestCase
         $pks = Pks::create([
             'id' => (string) Str::uuid(),
             'siklus_id' => $siklus->id,
-            'nomor_pks' => 'PKS/TEST/' . strtoupper(Str::random(4)),
+            'nomor_pks' => 'PKS/TEST/'.strtoupper(Str::random(4)),
             'dibuat_oleh' => AkunPengguna::first()->id,
             'status' => Pks::STATUS_DISETUJUI,
             'tanggal_disetujui' => now()->subDays(20)->toDateString(),
@@ -91,7 +99,7 @@ class PiutangDashboardTest extends TestCase
             'id' => (string) Str::uuid(),
             'pks_id' => $pks->id,
             'siklus_id' => $siklus->id,
-            'nomor_invoice' => 'INV/PIUTANG/' . strtoupper(Str::random(4)),
+            'nomor_invoice' => 'INV/PIUTANG/'.strtoupper(Str::random(4)),
             'dibuat_oleh' => AkunPengguna::first()->id,
             'total_tagihan' => $total,
             'status' => $status,
@@ -112,6 +120,7 @@ class PiutangDashboardTest extends TestCase
                 'tanggal_verifikasi' => now()->subDays(5),
             ]);
         }
+
         return $invoice;
     }
 
@@ -137,9 +146,9 @@ class PiutangDashboardTest extends TestCase
         // Setup: invoice overdue + penugasan dibatalkan
         $faskes = $this->makeFaskes('RS Overdue Test');
         $invoice = $this->makeInvoice($faskes, total: 5_000_000, dueDate: now()->subDays(15)->toDateString());
-        $surveior = \App\Models\TenagaAhli::create([
+        $surveior = TenagaAhli::create([
             'id' => (string) Str::uuid(),
-            'nomor_induk_surveior' => 'NIS-CANCEL-' . Str::random(4),
+            'nomor_induk_surveior' => 'NIS-CANCEL-'.Str::random(4),
             'nama' => 'Surveior Cancel',
             'peran' => 'surveior',
             'status_aktif' => 'Aktif',
@@ -379,9 +388,9 @@ class PiutangDashboardTest extends TestCase
     {
         $f = $this->makeFaskes('RS Regression');
         $inv = $this->makeInvoice($f, total: 5_000_000, status: Invoice::STATUS_BELUM_BAYAR);
-        $ta = \App\Models\TenagaAhli::create([
+        $ta = TenagaAhli::create([
             'id' => (string) Str::uuid(),
-            'nomor_induk_surveior' => 'NIS-REG-' . Str::random(4),
+            'nomor_induk_surveior' => 'NIS-REG-'.Str::random(4),
             'nama' => 'Test',
             'peran' => 'surveior',
             'status_aktif' => 'Aktif',

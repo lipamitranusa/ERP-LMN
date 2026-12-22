@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { readJson, writeJson } from "@/utils/storage";
+import { readJson, writeJson, notifyLembagaChanged } from "@/utils/storage";
 
 const API_BASE = '/api';
 
@@ -83,6 +83,7 @@ export function useAuth() {
     // dicabut). Tanpa ini, session server bisa menimpa pilihan lemma client.
     if (data.lembaga_id && data.lembaga_id !== activeLembaga) {
       localStorage.setItem('lembaga_id', data.lembaga_id);
+      notifyLembagaChanged();
     }
   }
 

@@ -2,7 +2,7 @@
 
 > Modul: seluruh sistem · Peran: semua pengguna
 
-Bab ini collects istilah yang muncul di seluruh manual, plus jawaban
+Bab ini menghimpun istilah yang muncul di seluruh manual, plus jawaban
 pertanyaan yang paling sering muncul. Daftar menu lengkap ada di
 [README](README.md); penjelasan tiap layar ada di babnya masing-masing.
 
@@ -102,13 +102,13 @@ Gunakan menu **Ganti Password** yang tersedia di portal Surveior, portal Faskes,
 dan **Profil Saya** untuk pengguna internal. Bila memang tidak bisa masuk,
 minta Administrator mengatur ulang kata sandi Anda.
 
-**Saya baru masuk dan langsung disallowed. Kenapa?**
+**Saya baru masuk dan langsung ditolak. Kenapa?**
 Menu yang Anda buka mungkin tidak termasuk privilege akun Anda. Periksa
 daftar menu Anda di sidebar — menu yang tidak Anda punya haknya tidak akan
 tampil. Bila menu yang seharusnya ada tidak terlihat, minta Administrator
 memperbarui privilege akun Anda di **Role & Hak Akses**.
 
-**Kenapa jumlah menu saya sedikit dibanding colleague?**
+**Kenapa jumlah menu saya sedikit dibanding rekan kerja saya?**
 Jumlah menu mengikuti peran. Admin Lembaga, Administrator, dan
 Direktur/Keuangan punya cakupan paling luas; Surveior dan Faskes hanya
 melihat menu yang memang dipakai untuk pekerjaan mereka.
@@ -121,7 +121,7 @@ lembaga tersebut.
 ### Pendaftaran & validasi
 
 **Dokumen saya sudah diunggah, tapi statusnya masih "Perlu perbaikan".**
-Unggah file Replacing di layar **Unggah Dokumen**. Periksa juga catatan
+Unggah ulang file di layar **Unggah Dokumen**. Periksa juga catatan
 perbaikan yang ditampilkan Admin — di situlah alasan dokumen ditolak.
 
 **Surat Tugas belum bisa terbit. Apa masalahnya?**
@@ -144,9 +144,10 @@ di **Kontrak & Invoicing** lebih dulu.
 Tidak. Penolakan dicatat dan penugasan masuk antrean, tetapi penggantian
 tenaga ahli harus dilakukan manual oleh Admin melalui menu **Penugasan**.
 
-**Saya Surveior dan laporan sudah dikirim teammate saya. Apa yang harus saya lakukan?**
+**Saya Surveior dan laporan sudah dikirim rekan saya. Apa yang harus saya lakukan?**
 Anda cukup menekan **Tandai Selesai** — lampiran bukti tidak lagi wajib karena
-sudah ada laporan dari teammate.
+sudah ada laporan dari rekan tersebut (pesan sistem: "Laporan pengerjaan
+sudah dikirim oleh teammate").
 
 **Rekomendasi sudah disetujui. Kapan honor saya dibayar?**
 Honor dicatat sebagai AP Honor setelah rekomendasi disetujui, dan dibayarkan
@@ -172,7 +173,7 @@ ingin dilihat. Angka pada kartu Pendapatan, Beban, dan Laba/Rugi dihitung
 dari jurnal pada periode itu.
 
 **COA saya kosong. Apakah perlu saya buat sendiri?**
-Ya. Akun akuntansi di-*master* per lembaga. Buat akun pada menu **Manajemen
+Ya. Akun akuntansi dikelola per lembaga. Buat akun pada menu **Manajemen
 Akun** sebelum mencatat jurnal — jurnal wajib mengacu pada akun yang ada di
 COA.
 

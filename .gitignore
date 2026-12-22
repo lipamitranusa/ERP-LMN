@@ -9,6 +9,8 @@
 .env.local
 .env.*.local
 .env.production
+# .env.testing memuat APP_KEY dan kredensial DB uji lokal
+.env.testing
 *.key
 *.pem
 
@@ -60,3 +62,11 @@ docs/manual/**/.omc/
 
 # Hasil build manual gabungan (dibuat ulang lewat scripts/build-manual.mjs)
 docs/manual/.build/
+
+# Profil Chrome sementara untuk render diagram (scripts/build-diagrams.mjs)
+docs/manual/diagrams/.chrome-profile/
+
+# Artefak run test QA (backend/.a1runs/*.json) dan skrip scratch analisis
+/backend/.a1runs/
+/.summarize_runs.py
+/.full_detail.py

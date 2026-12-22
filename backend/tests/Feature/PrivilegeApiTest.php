@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\RolePrivilege;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class PrivilegeApiTest extends TestCase
@@ -134,7 +135,7 @@ class PrivilegeApiTest extends TestCase
 
         // Buat role kustom dulu
         $customRole = Role::create([
-            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'id' => (string) Str::uuid(),
             'nama_role' => 'Role Deletable',
             'is_default' => false,
         ]);
@@ -271,7 +272,7 @@ class PrivilegeApiTest extends TestCase
 
         // Buat role kustom dulu (tanpa akun terkait)
         $customRole = Role::create([
-            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'id' => (string) Str::uuid(),
             'nama_role' => 'Role To Delete',
             'is_default' => false,
         ]);
@@ -348,16 +349,29 @@ class PrivilegeApiTest extends TestCase
     {
         $admin = AkunPengguna::where('email', 'admin@erp.local')->firstOrFail();
 
-        $this->actingAs($admin, 'sanctum')
+        $resp = $this->actingAs($admin, 'sanctum')
             ->getJson('/api/admin/menu-actions')
             ->assertOk()
             ->assertJsonStructure(['data' => [['id', 'modul', 'action']]]);
 
-        // 9 modules x 7 actions = 63 entries
-        $this->actingAs($admin, 'sanctum')
-            ->getJson('/api/admin/menu-actions')
-            ->assertOk()
-            ->assertJsonCount(63, 'data');
+        // Endpoint harus mengembalikan seluruh menu action yang terdaftar.
+        // Ekspektasi diturunkan dari tabelnya sendiri, bukan angka tetap:
+        // angka tetap harus ditulis ulang setiap kali modul baru ditambahkan,
+        // dan itu bukan yang diuji test ini.
+        $registered = MenuAction::count();
+        $this->assertGreaterThan(0, $registered);
+        $this->assertCount($registered, $resp->json('data'));
+
+        // Setiap baris harus punya modul dan action yang terisi.
+        foreach ($resp->json('data') as $row) {
+            $this->assertNotEmpty($row['modul']);
+            $this->assertNotEmpty($row['action']);
+        }
+
+        // Representatives: modul lama dan modul yang ditambahkan belakangan.
+        $modul = array_unique(array_column($resp->json('data'), 'modul'));
+        $this->assertContains('Penugasan', $modul);
+        $this->assertContains('Rekomendasi', $modul);
     }
 
     public function test_privilege_matrix_shows_entire_role_privileges(): void
@@ -372,8 +386,7 @@ class PrivilegeApiTest extends TestCase
         $data = $resp->json('data');
 
         // Director has Ledger/Keuangan access → should have entries
-        $ledgerEntries = array_filter($data, fn($item) =>
-            str_contains($item['menu_action']['modul'] ?? '', 'Ledger')
+        $ledgerEntries = array_filter($data, fn ($item) => str_contains($item['menu_action']['modul'] ?? '', 'Ledger')
         );
         $this->assertNotEmpty($ledgerEntries);
     }

@@ -65,7 +65,9 @@ function splitTitle(md) {
 function prepareAssets() {
   const src = path.join(DOCS, "images");
   const dst = path.join(BUILD, "images");
-  fs.rmSync(BUILD, { recursive: true, force: true });
+  // Hanya folder aset yang dihapus; berkas lain di .build/ (mis. deck.json)
+  // dibuat oleh skrip lain dan tidak boleh ikut terhapus.
+  fs.rmSync(dst, { recursive: true, force: true });
   fs.mkdirSync(dst, { recursive: true });
 
   for (const group of fs.readdirSync(src)) {

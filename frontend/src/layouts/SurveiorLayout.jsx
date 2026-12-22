@@ -27,6 +27,17 @@ const NAV = [
     ),
   },
   {
+    to: "/surveior/verifikasi",
+    label: "Workspace Verifikasi",
+    // Hanya Verifikator yang punya workspace verifikasi (FR-4.2).
+    roles: ["Verifikator"],
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
+        <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+      </svg>
+    ),
+  },
+  {
     to: "/surveior/kendala",
     label: "Lapor Kendala",
     icon: (
@@ -64,7 +75,9 @@ export default function SurveiorLayout({ children }) {
     }
   }, []);
 
-  const currentNav = NAV.find(n => location.pathname.startsWith(n.to)) || NAV[0];
+  // Item menu dengan `roles` hanya tampil untuk role tersebut (Verifikator).
+  const navItems = NAV.filter((n) => !n.roles || n.roles.includes(user.role));
+  const currentNav = navItems.find(n => location.pathname.startsWith(n.to)) || navItems[0];
 
   const handleLogout = () => {
     localStorage.removeItem("token");
@@ -108,7 +121,7 @@ export default function SurveiorLayout({ children }) {
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{portalLabel}</span>
             </div>
             <nav className="flex-1 overflow-y-auto px-2 space-y-1">
-              {NAV.map(n => {
+              {navItems.map(n => {
                 const isActive = location.pathname.startsWith(n.to);
                 return (
                   <Link
@@ -173,7 +186,7 @@ export default function SurveiorLayout({ children }) {
         </div>
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto px-2 space-y-1">
-          {NAV.map(n => {
+          {navItems.map(n => {
             const isActive = location.pathname.startsWith(n.to);
             return (
               <Link

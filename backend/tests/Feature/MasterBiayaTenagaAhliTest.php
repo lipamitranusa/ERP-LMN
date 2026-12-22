@@ -5,11 +5,11 @@ namespace Tests\Feature;
 use App\Models\AkunPengguna;
 use App\Models\Faskes;
 use App\Models\JenisFaskes;
-use App\Models\Lembaga;
 use App\Models\MasterBiayaTenagaAhli;
 use App\Models\Penugasan;
 use App\Models\SiklusAkreditasi;
 use App\Models\TenagaAhli;
+use App\Services\Keuangan\LedgerService;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\KonfigurasiPajakSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,6 +25,8 @@ class MasterBiayaTenagaAhliTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         $this->seed(KonfigurasiPajakSeeder::class);
+        session(['lembaga_id' => AkunPengguna::where('email', 'admin@erp.local')->firstOrFail()->lembaga_id]);
+        MasterBiayaTenagaAhli::query()->delete();
     }
 
     private function actingAsAdmin(): static
@@ -153,7 +155,7 @@ class MasterBiayaTenagaAhliTest extends TestCase
         $siklus = SiklusAkreditasi::create([
             'id' => (string) Str::uuid(),
             'faskes_id' => $faskes->id,
-            'lembaga_id' => Lembaga::first()->id,
+            'lembaga_id' => session('lembaga_id'),
             'tanggal_pengajuan' => now()->toDateString(),
             'status' => 'aktif',
             'status_kelengkapan' => 'lengkap',
@@ -185,7 +187,7 @@ class MasterBiayaTenagaAhliTest extends TestCase
             'aktif' => true,
         ]);
 
-        $ledger = app(\App\Services\Keuangan\LedgerService::class);
+        $ledger = app(LedgerService::class);
         $entry = $ledger->catatHonorSurveior($penugasan);
 
         $this->assertNotNull($entry);

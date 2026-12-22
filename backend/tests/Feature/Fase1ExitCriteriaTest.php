@@ -16,22 +16,23 @@ namespace Tests\Feature;
  */
 
 use App\Models\AkunPengguna;
-use App\Models\ChecklistValidasi;
 use App\Models\DokumenPermohonan;
 use App\Models\HistoriAntrianPenugasan;
 use App\Models\Laporan;
 use App\Models\LaporanVerifikasi;
 use App\Models\Lembaga;
+use App\Models\MenuAction;
 use App\Models\Penugasan;
+use App\Models\Role;
+use App\Models\RolePrivilege;
 use App\Models\SiklusAkreditasi;
-use App\Models\SuratTugas;
 use App\Models\TenagaAhli;
 use App\Models\VerifikasiItem;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Fixtures\WorkflowFixtures;
 use Tests\TestCase;
 
 /**
@@ -49,32 +50,18 @@ use Tests\TestCase;
  */
 class Fase1ExitCriteriaTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WorkflowFixtures;
 
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('local');
-        $this->seed(DatabaseSeeder::class);
+        $this->seedWorkflowFixtures();
 
-        // FR-3.7: Exclude ALL seeded surveiors + peran='kedua' (NS-0008 has
-        // nomor_urut=0 and would win the queue over test TA2 without exclusion).
-        // Also bump NS-0002 (verifikator role) histori nomor_urut.
-        $demoSurveiors = TenagaAhli::whereIn('nomor_induk_surveior', [
-            'NS-0001', 'NS-0003', 'NS-0004', 'NS-0005', 'NS-0008',
-        ])->where('status_penugasan_saat_ini', '!=', 'sedang_bertugas')->get();
-        foreach ($demoSurveiors as $demo) {
-            $demo->forceFill(['status_penugasan_saat_ini' => 'sedang_bertugas'])->save();
-            HistoriAntrianPenugasan::where('tenaga_ahli_id', $demo->id)
-                ->where('peran', 'surveior')
-                ->update(['nomor_urut' => 999]);
-        }
-        $demoVerifikator = TenagaAhli::where('nomor_induk_surveior', 'NS-0002')->first();
-        if ($demoVerifikator) {
-            HistoriAntrianPenugasan::where('tenaga_ahli_id', $demoVerifikator->id)
-                ->where('peran', 'verifikator')
-                ->update(['nomor_urut' => 999]);
-        }
+        // FR-3.7: keluarkan seluruh tenaga ahli hasil seeder dari antrean
+        // supaya kandidat milik test adalah satu-satunya yang tersisa.
+        // Daftar nominal seeding lama (NS-0001, SRV-0002, ...) cepat usang.
+        $this->excludeSeededTenagaAhliFromQueue();
     }
 
     private function actingAsFaskes(): static
@@ -94,7 +81,7 @@ class Fase1ExitCriteriaTest extends TestCase
     public function test_e1_faskes_end_to_end_pendaftaran_sampai_tervalidasi(): void
     {
         // ── Setup ──────────────────────────────────────────────────────────────
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesUser = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->firstOrFail();
         $faskesId = $faskesUser->faskes_id;
         $admin = AkunPengguna::where('email', 'admin@erp.local')->firstOrFail();
@@ -214,7 +201,7 @@ class Fase1ExitCriteriaTest extends TestCase
         $this->assertMatchesRegularExpression('/^ST-\d{4}-\d{4}$/', $resp->json('data.nomor_surat'));
 
         // File PDF tersimpan
-        Storage::disk('local')->assertExists($resp->json('data.path_pdf'));
+        Storage::disk('r2')->assertExists($resp->json('data.path_pdf'));
 
         // Nomor surat unik per penugasan
         $admin = AkunPengguna::where('email', 'admin@erp.local')->firstOrFail();
@@ -227,7 +214,7 @@ class Fase1ExitCriteriaTest extends TestCase
         $this->actingAsAdmin()->postJson('/api/penugasan/surat-tugas', [
             'penugasan_id' => $penugasan->id,
         ])->assertStatus(422)
-          ->assertJsonPath('message', 'Surat Tugas sudah pernah diterbitkan untuk penugasan ini.');
+            ->assertJsonPath('message', 'Surat Tugas sudah pernah diterbitkan untuk penugasan ini.');
     }
 
     public function test_e2_surat_tugas_verifikasi_terbit_format_pdf_standar(): void
@@ -277,7 +264,7 @@ class Fase1ExitCriteriaTest extends TestCase
         // Nomor surat format STV-YYYY-NNNN
         $this->assertMatchesRegularExpression('/^STV-\d{4}-\d{4}$/', $resp->json('data.nomor_surat'));
 
-        Storage::disk('local')->assertExists($resp->json('data.path_pdf'));
+        Storage::disk('r2')->assertExists($resp->json('data.path_pdf'));
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -503,7 +490,7 @@ class Fase1ExitCriteriaTest extends TestCase
             'nilai_sesuai' => false,
             'catatan' => 'Tetap ingin diubah',
         ])->assertStatus(422)
-          ->assertJsonPath('message', 'Verifikasi sudah final, tidak dapat diubah.');
+            ->assertJsonPath('message', 'Verifikasi sudah final, tidak dapat diubah.');
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -549,7 +536,7 @@ class Fase1ExitCriteriaTest extends TestCase
             $resp = $this->json($method, $url, []);
             $this->assertTrue(
                 $resp->status() >= 400 && $resp->status() < 500,
-                "Expected 4xx for {$method} {$url}, got {$resp->status()}: " . json_encode($resp->json())
+                "Expected 4xx for {$method} {$url}, got {$resp->status()}: ".json_encode($resp->json())
             );
         }
     }
@@ -575,9 +562,9 @@ class Fase1ExitCriteriaTest extends TestCase
     {
         $admin = AkunPengguna::where('email', 'admin@erp.local')->firstOrFail();
         $sdm = AkunPengguna::where('email', 'sdm@lembaga.local')->firstOrFail();
-        $SDMrole = \App\Models\Role::where('nama_role', 'Divisi SDM')->firstOrFail();
+        $SDMrole = Role::where('nama_role', 'Divisi SDM')->firstOrFail();
 
-        $menuKonfigurasi = \App\Models\MenuAction::where('modul', 'SDM & Siklus Penugasan')
+        $menuKonfigurasi = MenuAction::where('modul', 'SDM & Siklus Penugasan')
             ->where('action', 'Ubah')->first();
 
         // SDM awalnya punya akses Ubah konfigurasi
@@ -586,7 +573,7 @@ class Fase1ExitCriteriaTest extends TestCase
             ->assertOk();
 
         // Admin cabut privilege Ubah
-        \App\Models\RolePrivilege::where('role_id', $SDMrole->id)
+        RolePrivilege::where('role_id', $SDMrole->id)
             ->where('menu_action_id', $menuKonfigurasi->id)
             ->update(['diizinkan' => false]);
 
@@ -607,7 +594,7 @@ class Fase1ExitCriteriaTest extends TestCase
 
     private function createSiklusWithSelesaiStatus(): SiklusAkreditasi
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         return SiklusAkreditasi::create([
@@ -625,8 +612,8 @@ class Fase1ExitCriteriaTest extends TestCase
     {
         return TenagaAhli::create([
             'id' => (string) Str::uuid(),
-            'nomor_induk_surveior' => 'NIS-E2-' . Str::random(4),
-            'nama' => 'Surveior Test ' . Str::random(4),
+            'nomor_induk_surveior' => 'NIS-E2-'.Str::random(4),
+            'nama' => 'Surveior Test '.Str::random(4),
             'peran' => 'surveior',
             'status_aktif' => 'Aktif',
             'status_penugasan_saat_ini' => 'tidak_bertugas',
@@ -637,8 +624,8 @@ class Fase1ExitCriteriaTest extends TestCase
     {
         $v = TenagaAhli::create([
             'id' => (string) Str::uuid(),
-            'nomor_induk_surveior' => 'NIS-E2V-' . Str::random(4),
-            'nama' => 'Verifikator Test ' . Str::random(4),
+            'nomor_induk_surveior' => 'NIS-E2V-'.Str::random(4),
+            'nama' => 'Verifikator Test '.Str::random(4),
             'peran' => 'verifikator',
             'status_aktif' => 'Aktif',
             'status_penugasan_saat_ini' => 'tidak_bertugas',

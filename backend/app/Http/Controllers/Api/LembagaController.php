@@ -2,13 +2,18 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\JurnalKodePenomoranException;
 use App\Http\Controllers\Controller;
 use App\Models\Lembaga;
+use App\Rules\IndonesianNpwp;
 use App\Services\AttachmentService;
 use App\Services\AuditService;
 use App\Services\Keuangan\MasterAkuntansiService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -70,7 +75,7 @@ class LembagaController extends Controller
         }
         if ($request->filled('q')) {
             $q = $request->string('q');
-            $query->where(fn($sq) => $sq
+            $query->where(fn ($sq) => $sq
                 ->where('nama', 'like', "%{$q}%")
                 ->orWhere('nama_pt', 'like', "%{$q}%")
                 ->orWhere('kota', 'like', "%{$q}%")
@@ -99,12 +104,32 @@ class LembagaController extends Controller
     {
         $data = $this->validateLembaga($request, isUpdate: false);
 
-        $lembaga = Lembaga::create([
+        // Kode penomoran jurnal: pakai input operator bila diberikan,
+        // selain itu diturunkan dari identifier tenant (UUID immutable).
+        // Kode hanya boleh diisi satu kali.
+        $kode = null;
+
+        if (! empty($data['kode_penomoran_jurnal'])) {
+            try {
+                $kode = Lembaga::normalisasiKodePenomoranJurnal((string) $data['kode_penomoran_jurnal']);
+            } catch (JurnalKodePenomoranException $e) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+
+            if (Lembaga::query()->where('kode_penomoran_jurnal', $kode)->exists()) {
+                return response()->json(['message' => 'Kode penomoran jurnal sudah dipakai tenant lain.'], 422);
+            }
+        }
+
+        $lembaga = new Lembaga;
+        $lembaga->forceFill([
             'id' => (string) Str::uuid(),
             ...$data,
             'status' => $data['status'] ?? 'aktif',
             'npwp_diverifikasi_at' => $data['npwp'] ? now() : null,
+            'kode_penomoran_jurnal' => $kode,
         ]);
+        $lembaga->save();
 
         if ($request->hasFile('logo')) {
             $lembaga->logo_path = $this->storeLogo($request->file('logo'), $lembaga->id);
@@ -140,7 +165,9 @@ class LembagaController extends Controller
             $oldLogo = $lembaga->logo_path;
             $lembaga->logo_path = $this->storeLogo($request->file('logo'), $lembaga->id);
             $lembaga->save();
-            if ($oldLogo) $this->deleteLogo($oldLogo);
+            if ($oldLogo) {
+                $this->deleteLogo($oldLogo);
+            }
         } elseif ($request->boolean('hapus_logo') && $lembaga->logo_path) {
             $this->deleteLogo($lembaga->logo_path);
             $lembaga->logo_path = null;
@@ -194,11 +221,11 @@ class LembagaController extends Controller
             'nama_cp' => 'nullable|string|max:150',
             'telepon_cp' => 'nullable|string|max:30',
             'deskripsi' => 'nullable|string|max:5000',
-            'status' => ($isUpdate ? 'required' : 'nullable') . '|in:aktif,nonaktif',
+            'status' => ($isUpdate ? 'required' : 'nullable').'|in:aktif,nonaktif',
             'nama_pejabat' => 'nullable|string|max:150',
             'jabatan_pejabat' => 'nullable|string|max:150',
             // FR-5.8: NPWP pemotong pajak
-            'npwp' => ['nullable', 'string', 'max:30', new \App\Rules\IndonesianNpwp()],
+            'npwp' => ['nullable', 'string', 'max:30', new IndonesianNpwp],
             'kode_kpp' => 'nullable|string|max:10',
             'alamat_pajak' => 'nullable|string|max:500',
             'kota_pajak' => 'nullable|string|max:100',
@@ -208,6 +235,11 @@ class LembagaController extends Controller
             'nama_bank' => 'nullable|string|max:100',
             'atas_nama_rekening' => 'nullable|string|max:100',
             'logo' => 'nullable|image|mimes:png,jpg,jpeg,svg|max:2048',
+            // Kode penomoran jurnal hanya boleh diisi saat tenant dibuat
+            // dan immutable setelah itu — jalur update menolak field ini.
+            'kode_penomoran_jurnal' => $isUpdate
+                ? 'prohibited'
+                : 'nullable|string|max:12',
         ]);
 
         foreach (['website', 'no_rekening', 'nama_bank', 'atas_nama_rekening'] as $field) {
@@ -221,7 +253,7 @@ class LembagaController extends Controller
             if (in_array(strtolower($website), ['https://', 'http://'], true)) {
                 $data['website'] = null;
             } elseif (! preg_match('/^https?:\\/\\//i', $website)) {
-                $website = 'https://' . $website;
+                $website = 'https://'.$website;
                 $data['website'] = $website;
             } else {
                 $data['website'] = $website;
@@ -231,9 +263,9 @@ class LembagaController extends Controller
         return $data;
     }
 
-    public function getLogo(string $lembaga): \Illuminate\Http\Response
+    public function getLogo(string $lembaga): Response
     {
-        $lembagaModel = \App\Models\Lembaga::find($lembaga);
+        $lembagaModel = Lembaga::find($lembaga);
         if (! $lembagaModel) {
             abort(404, 'Lembaga tidak ditemukan.');
         }
@@ -241,7 +273,7 @@ class LembagaController extends Controller
             abort(404, 'Logo path kosong.');
         }
 
-        $disk = \Illuminate\Support\Facades\Storage::disk('r2');
+        $disk = Storage::disk('r2');
 
         if (! $disk->exists($lembagaModel->logo_path)) {
             \Log::channel('single')->warning('Logo not found in R2', [
@@ -264,10 +296,11 @@ class LembagaController extends Controller
                 'path' => $lembagaModel->logo_path,
                 'error' => $e->getMessage(),
             ]);
-            abort(500, 'Gagal mengambil file logo: ' . $e->getMessage());
+            abort(500, 'Gagal mengambil file logo: '.$e->getMessage());
         }
     }
-    private function storeLogo(\Illuminate\Http\UploadedFile $file, string $lembagaId): string
+
+    private function storeLogo(UploadedFile $file, string $lembagaId): string
     {
         // Use AttachmentService with module 'lembaga/logo' so path format stays
         // consistent: {module}/{yyyy}/{mm}/{uuid}_{filename}

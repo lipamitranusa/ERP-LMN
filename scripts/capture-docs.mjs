@@ -196,6 +196,10 @@ const SCREENS = [
   { group: "06-akuntansi", file: "08-kas-kecil-masuk.png", title: "Kas Kecil Masuk", route: "/admin/accounting/kas-kecil-masuk", account: "keuangan" },
   { group: "06-akuntansi", file: "09-kas-kecil-keluar.png", title: "Kas Kecil Keluar", route: "/admin/accounting/kas-kecil-keluar", account: "keuangan" },
   { group: "06-akuntansi", file: "10-jurnal-settlement.png", title: "Jurnal Settlement", route: "/admin/accounting/settlement", account: "keuangan" },
+  { group: "06-akuntansi", file: "11-neraca-saldo.png", title: "Neraca Saldo", route: "/admin/accounting/neraca-saldo", account: "keuangan", prepare: PERIOD_SCRIPT },
+  { group: "06-akuntansi", file: "12-laba-rugi.png", title: "Laba Rugi", route: "/admin/accounting/laba-rugi", account: "keuangan", prepare: PERIOD_SCRIPT },
+  { group: "06-akuntansi", file: "13-arus-kas.png", title: "Arus Kas", route: "/admin/accounting/arus-kas", account: "keuangan", prepare: PERIOD_SCRIPT },
+  { group: "06-akuntansi", file: "14-tutup-buku.png", title: "Tutup Buku", route: "/admin/accounting/tutup-buku", account: "keuangan" },
 
   // ── Master Data ───────────────────────────────────────────────────────────
   { group: "07-master-pengaturan", file: "01-master-lembaga.png", title: "Master Lembaga", route: "/admin/master-lembaga", account: "administrator" },

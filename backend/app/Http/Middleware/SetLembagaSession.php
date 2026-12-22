@@ -2,8 +2,13 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\AkunPengguna;
+use App\Models\Faskes;
+use App\Models\TenagaAhli;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -23,7 +28,7 @@ class SetLembagaSession
         // Load user tanpa global scope 'lembaga' agar user tidak hilang
         // dari query saat session['lembaga_id'] belum/tidak sesuai.
         // Baru kemudian set session agar scope berlaku untuk semua query berikutnya.
-        /** @var \App\Models\AkunPengguna|null $user */
+        /** @var AkunPengguna|null $user */
         $user = $request->user();
 
         if ($user) {
@@ -32,10 +37,10 @@ class SetLembagaSession
             // Jika session lembaga berbeda dari lembaga user (misal: user switch ke
             // lembaga lain), relasi akan null tanpa bypass ini.
             $user->setRelation('faskes',
-                \App\Models\Faskes::withoutGlobalScope('lembaga')->find($user->faskes_id)
+                Faskes::withoutGlobalScope('lembaga')->find($user->faskes_id)
             );
             $user->setRelation('tenagaAhli',
-                \App\Models\TenagaAhli::withoutGlobalScope('lembaga')->find($user->tenaga_ahli_id)
+                TenagaAhli::withoutGlobalScope('lembaga')->find($user->tenaga_ahli_id)
             );
 
             // Resolve lembaga_id sumber kebenaran untuk user ini:
@@ -73,10 +78,11 @@ class SetLembagaSession
                 $requestedLembagaId = $request->query('lembaga_id') ?? $request->header('X-Lembaga-Id');
 
                 // Helper: apakah user ini berhak memakai lemma tersebut.
-                $isAllowed = function (?string $id) use ($user): bool {
-                    if (! is_string($id) || $id === '') {
+                $isAllowed = function (mixed $id) use ($user): bool {
+                    if (! is_string($id) || ! Str::isUuid($id)) {
                         return false;
                     }
+
                     return $user->role?->nama_role === 'Administrator'
                         || $user->lembaga_id === $id
                         || $user->lembagas()->whereKey($id)->exists();
@@ -101,9 +107,41 @@ class SetLembagaSession
                 if ($resolvedLembagaId !== null && $resolvedLembagaId !== session('lembaga_id')) {
                     session(['lembaga_id' => $resolvedLembagaId]);
                 }
+
+                // Tidak ada lemma yang bisa dibuktikan untuk akun ini. Global
+                // scope hanya berlaku bila session punya nilai — bila tidak,
+                // scope dilewati dan akun tersebut melihat SELURUH data semua
+                // lemma. Itu fail-open, jadi tolak permintaannya (fail-closed).
+                if ($resolvedLembagaId === null) {
+                    // Pengecualian sempit: endpoint yang memang dipakai untuk
+                    // memilih/menkonfirmasi lemma (profil & ganti lemma) tetap boleh
+                    // dilayani supaya akun seperti ini punya jalur pemulihan
+                    // (pilih lemma) — endpoint ini tidak mengembalikan data
+                    // tenant, hanya data akun.
+                    if ($this->adalahEndpointPemilihanLembaga($request)) {
+                        return $next($request);
+                    }
+
+                    Log::warning('lembaga.tidak_ter_resolve', [
+                        'aktor_id' => $user->id,
+                        'role' => $user->role?->nama_role,
+                    ]);
+
+                    abort(403, 'Lembaga aktif belum dapat ditentukan untuk akun ini.');
+                }
             }
         }
 
         return $next($request);
+    }
+
+    /**
+     * Endpoint yang dipakai akun untuk memprofilkan diri dan memilih/ganti
+     * lemma. Endpoint ini tidak mengembalikan data tenant, jadi tetap boleh
+     * dilayani meski lemma aktif belum dapat dibuktikan.
+     */
+    private function adalahEndpointPemilihanLembaga(Request $request): bool
+    {
+        return $request->is('api/auth/me', 'api/auth/switch-lembaga');
     }
 }

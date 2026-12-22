@@ -5,16 +5,19 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AkunPengguna;
 use App\Models\HistoriAntrianPenugasan;
+use App\Models\HistoriPergantianPenugasan;
 use App\Models\KonfigurasiPenugasan;
 use App\Models\LaporanPengerjaan;
 use App\Models\Penugasan;
 use App\Models\SiklusAkreditasi;
+use App\Models\SuratTugas;
 use App\Models\TenagaAhli;
 use App\Services\AttachmentService;
 use App\Services\AuditService;
 use App\Services\Keuangan\LedgerService;
 use App\Services\Notification\PenugasanNotifier;
 use App\Services\Verifikasi\RekomendasiQueueService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,10 +37,10 @@ class PenugasanController extends Controller
     public function listAll(Request $request): JsonResponse
     {
         $query = Penugasan::with([
-            'tenagaAhli' => fn($q) => $q->withoutGlobalScope('lembaga'),
-            'siklus' => fn($q) => $q->withoutGlobalScope('lembaga'),
-            'siklus.faskes' => fn($q) => $q->withoutGlobalScope('lembaga'),
-            'siklus.faskes.jenisFaskes' => fn($q) => $q->withoutGlobalScope('lembaga'),
+            'tenagaAhli' => fn ($q) => $q->withoutGlobalScope('lembaga'),
+            'siklus' => fn ($q) => $q->withoutGlobalScope('lembaga'),
+            'siklus.faskes' => fn ($q) => $q->withoutGlobalScope('lembaga'),
+            'siklus.faskes.jenisFaskes' => fn ($q) => $q->withoutGlobalScope('lembaga'),
             'siklus.lembaga',
             'suratTugas',
             'laporanKendala',
@@ -88,9 +91,9 @@ class PenugasanController extends Controller
         $activeStatuses = [Penugasan::STATUS_MENUNGGU, Penugasan::STATUS_SEDANG_BERTUGAS];
 
         $query = Penugasan::with([
-            'tenagaAhli' => fn($q) => $q->withoutGlobalScope('lembaga'),
-            'siklus' => fn($q) => $q->withoutGlobalScope('lembaga'),
-            'siklus.faskes' => fn($q) => $q->withoutGlobalScope('lembaga'),
+            'tenagaAhli' => fn ($q) => $q->withoutGlobalScope('lembaga'),
+            'siklus' => fn ($q) => $q->withoutGlobalScope('lembaga'),
+            'siklus.faskes' => fn ($q) => $q->withoutGlobalScope('lembaga'),
         ])
             ->whereIn('status', $activeStatuses);
 
@@ -129,7 +132,7 @@ class PenugasanController extends Controller
         }
 
         $jenis = $request->string('jenis')->toString();
-        $query = \App\Models\HistoriPergantianPenugasan::with([
+        $query = HistoriPergantianPenugasan::with([
             'tenagaAhliLama:id,nama,nomor_induk_surveior,jenis',
             'tenagaAhliBaru:id,nama,nomor_induk_surveior,jenis',
             'admin:id,nama',
@@ -148,7 +151,7 @@ class PenugasanController extends Controller
      * GET /api/penugasan/laporan-pengerjaan/{laporan}/download
      * Download file laporan pengerjaan (otentikasi via Sanctum).
      */
-    public function downloadLaporan(\App\Models\LaporanPengerjaan $laporan, AttachmentService $attachment)
+    public function downloadLaporan(LaporanPengerjaan $laporan, AttachmentService $attachment)
     {
         if (! $laporan->path_file) {
             abort(404, 'File tidak ditemukan.');
@@ -247,7 +250,7 @@ class PenugasanController extends Controller
             );
 
             // Catat history pergantian
-            \App\Models\HistoriPergantianPenugasan::create([
+            HistoriPergantianPenugasan::create([
                 'id' => (string) Str::uuid(),
                 'siklus_id' => $siklus->id,
                 'jenis' => $penugasan->jenis,
@@ -294,7 +297,7 @@ class PenugasanController extends Controller
     public function index(SiklusAkreditasi $siklus): JsonResponse
     {
         $penugasan = Penugasan::with([
-            'tenagaAhli' => fn($q) => $q->withoutGlobalScope('lembaga'),
+            'tenagaAhli' => fn ($q) => $q->withoutGlobalScope('lembaga'),
             'suratTugas',
             'laporanKendala',
             'laporanPengerjaan',
@@ -323,9 +326,9 @@ class PenugasanController extends Controller
 
         // siklus.lembaga dibutuhkan untuk menampilkan nama lembaga di UI
         $query = Penugasan::with([
-            'tenagaAhli' => fn($q) => $q->withoutGlobalScope('lembaga'),
-            'siklus' => fn($q) => $q->withoutGlobalScope('lembaga'),
-            'siklus.faskes' => fn($q) => $q->withoutGlobalScope('lembaga'),
+            'tenagaAhli' => fn ($q) => $q->withoutGlobalScope('lembaga'),
+            'siklus' => fn ($q) => $q->withoutGlobalScope('lembaga'),
+            'siklus.faskes' => fn ($q) => $q->withoutGlobalScope('lembaga'),
             'siklus.lembaga',
             'suratTugas',
             'laporanPengerjaan',
@@ -364,13 +367,13 @@ class PenugasanController extends Controller
         // Cek apakah setiap siklus+jenis sudah punya laporan (dari surveyor lain)
         $siklusJenisDenganLaporan = $laporan
             ->filter(fn ($lp) => $lp->penugasan->tenaga_ahli_id !== $user->tenaga_ahli_id)
-            ->map(fn ($lp) => $lp->penugasan->siklus_id . '|' . $lp->penugasan->jenis)
+            ->map(fn ($lp) => $lp->penugasan->siklus_id.'|'.$lp->penugasan->jenis)
             ->unique()
             ->values()
             ->toArray();
 
         $data = $penugasan->map(function ($p) use ($siklusJenisDenganLaporan, $tanggalLaporanSendiri, $laporan) {
-            $key = $p->siklus_id . '|' . $p->jenis;
+            $key = $p->siklus_id.'|'.$p->jenis;
             $p->sudah_ada_laporan = in_array($key, $siklusJenisDenganLaporan, true);
 
             // Tanggal kirim laporan survei di siklus ini (untuk kartu verifikator).
@@ -430,7 +433,7 @@ class PenugasanController extends Controller
 
         // Guard: survei sudah selesai → tidak bisa tawarkan penugasan survei lagi
         if ($data['jenis'] === Penugasan::JENIS_SURVEI) {
-            $surveiSelesai = \App\Models\LaporanPengerjaan::whereHas('penugasan', function ($q) use ($siklus) {
+            $surveiSelesai = LaporanPengerjaan::whereHas('penugasan', function ($q) use ($siklus) {
                 $q->where('siklus_id', $siklus->id)->where('jenis', Penugasan::JENIS_SURVEI);
             })->exists();
             if ($surveiSelesai) {
@@ -447,7 +450,7 @@ class PenugasanController extends Controller
         // AC-8: Verifikator boleh punya multiple penugasan concurrent. Jika kandidat
         // sudah punya verifikasi aktif di siklus ini, coba kandidat berikutnya.
         if ($data['jenis'] === Penugasan::JENIS_VERIFIKASI) {
-            $surveiSelesai = \App\Models\LaporanPengerjaan::whereHas('penugasan', function ($q) use ($siklus) {
+            $surveiSelesai = LaporanPengerjaan::whereHas('penugasan', function ($q) use ($siklus) {
                 $q->where('siklus_id', $siklus->id)->where('jenis', Penugasan::JENIS_SURVEI);
             })->exists();
             if (! $surveiSelesai) {
@@ -561,7 +564,7 @@ class PenugasanController extends Controller
         // Guard: untuk penugasan survei, tolak jika survei sudah selesai
         // (ada laporan_pengerjaan untuk siklus + jenis survei).
         if ($data['jenis'] === Penugasan::JENIS_SURVEI) {
-            $surveiSelesai = \App\Models\LaporanPengerjaan::whereHas('penugasan', function ($q) use ($siklus) {
+            $surveiSelesai = LaporanPengerjaan::whereHas('penugasan', function ($q) use ($siklus) {
                 $q->where('siklus_id', $siklus->id)->where('jenis', Penugasan::JENIS_SURVEI);
             })->exists();
             if ($surveiSelesai) {
@@ -574,7 +577,7 @@ class PenugasanController extends Controller
         // Guard: untuk penugasan verifikasi, tolak jika survei belum selesai
         // (verifikasi adalah tinjauan hasil survei — lihat FR-4.1).
         if ($data['jenis'] === Penugasan::JENIS_VERIFIKASI) {
-            $surveiSelesai = \App\Models\LaporanPengerjaan::whereHas('penugasan', function ($q) use ($siklus) {
+            $surveiSelesai = LaporanPengerjaan::whereHas('penugasan', function ($q) use ($siklus) {
                 $q->where('siklus_id', $siklus->id)->where('jenis', Penugasan::JENIS_SURVEI);
             })->exists();
             if (! $surveiSelesai) {
@@ -632,7 +635,7 @@ class PenugasanController extends Controller
             : TenagaAhli::PERAN_VERIFIKATOR;
 
         $tenagaAhliList = TenagaAhli::withoutGlobalScope('lembaga')->whereIn('id', $taIds)->get();
-        \Log::debug('APPOINT-TA-FOUND', ['jenis_values' => $tenagaAhliList->pluck('jenis')->toArray(), 'all' => $tenagaAhliList->map(fn($t) => ['id' => $t->id, 'jenis' => $t->jenis, 'peran' => $t->peran])->toArray()]);
+        \Log::debug('APPOINT-TA-FOUND', ['jenis_values' => $tenagaAhliList->pluck('jenis')->toArray(), 'all' => $tenagaAhliList->map(fn ($t) => ['id' => $t->id, 'jenis' => $t->jenis, 'peran' => $t->peran])->toArray()]);
 
         // Validasi setiap tenaga ahli
         $jenisCounts = [TenagaAhli::JENIS_TKPP => 0, TenagaAhli::JENIS_TKSDU => 0];
@@ -650,8 +653,12 @@ class PenugasanController extends Controller
                 return response()->json(['message' => "Tenaga ahli {$ta->nama} sedang bertugas di siklus lain."], 422);
             }
             if ($data['jenis'] === Penugasan::JENIS_SURVEI) {
-                if ($ta->jenis === TenagaAhli::JENIS_TKPP) $jenisCounts[TenagaAhli::JENIS_TKPP]++;
-                if ($ta->jenis === TenagaAhli::JENIS_TKSDU) $jenisCounts[TenagaAhli::JENIS_TKSDU]++;
+                if ($ta->jenis === TenagaAhli::JENIS_TKPP) {
+                    $jenisCounts[TenagaAhli::JENIS_TKPP]++;
+                }
+                if ($ta->jenis === TenagaAhli::JENIS_TKSDU) {
+                    $jenisCounts[TenagaAhli::JENIS_TKSDU]++;
+                }
             }
         }
 
@@ -739,7 +746,7 @@ class PenugasanController extends Controller
 
                 // Buat SuratTugas untuk setiap penugasan (path & nomor sama)
                 if ($suratPath) {
-                    \App\Models\SuratTugas::create([
+                    SuratTugas::create([
                         'penugasan_id' => $penugasan->id,
                         'nomor_surat' => $suratNomor,
                         'path_pdf' => $suratPath,
@@ -751,6 +758,7 @@ class PenugasanController extends Controller
                 $audit->record('penugasan.appoint', null, $penugasan, 'Penugasan', $penugasan->id);
                 $created[] = $penugasan;
             }
+
             return $created;
         });
 
@@ -777,9 +785,9 @@ class PenugasanController extends Controller
         $allIds = array_unique(array_merge($penugasanIds, $keepPenugasanIds));
 
         $loaded = Penugasan::with([
-            'tenagaAhli' => fn($q) => $q->withoutGlobalScope('lembaga'),
-            'siklus' => fn($q) => $q->withoutGlobalScope('lembaga'),
-            'siklus.faskes' => fn($q) => $q->withoutGlobalScope('lembaga'),
+            'tenagaAhli' => fn ($q) => $q->withoutGlobalScope('lembaga'),
+            'siklus' => fn ($q) => $q->withoutGlobalScope('lembaga'),
+            'siklus.faskes' => fn ($q) => $q->withoutGlobalScope('lembaga'),
             'siklus.lembaga',
             'suratTugas',
         ])
@@ -861,18 +869,21 @@ class PenugasanController extends Controller
         $jenisCode = $jenis === Penugasan::JENIS_SURVEI ? 'SRV' : 'VER';
         $tahun = now()->format('Y');
         $faskesKode = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $siklus->faskes?->nama ?? 'FASKES'), 0, 6));
-        if ($faskesKode === '') $faskesKode = 'FASKES';
+        if ($faskesKode === '') {
+            $faskesKode = 'FASKES';
+        }
 
         $prefix = "ST/{$jenisCode}/{$tahun}/{$faskesKode}/";
         for ($i = 1; $i < 10000; $i++) {
             $seq = str_pad((string) $i, 4, '0', STR_PAD_LEFT);
-            $nomor = $prefix . $seq;
-            if (! \App\Models\SuratTugas::where('nomor_surat', $nomor)->exists()) {
+            $nomor = $prefix.$seq;
+            if (! SuratTugas::where('nomor_surat', $nomor)->exists()) {
                 return $nomor;
             }
         }
+
         // Fallback dengan random suffix
-        return $prefix . strtoupper(Str::random(4));
+        return $prefix.strtoupper(Str::random(4));
     }
 
     /**
@@ -978,7 +989,7 @@ class PenugasanController extends Controller
         // Cek apakah sudah ada laporan untuk siklus+jenis yang sama ( surveyor lain sudah upload )
         $sudahAdaLaporan = LaporanPengerjaan::whereHas('penugasan', function ($q) use ($penugasan) {
             $q->where('siklus_id', $penugasan->siklus_id)
-              ->where('jenis', $penugasan->jenis);
+                ->where('jenis', $penugasan->jenis);
         })->exists();
 
         // Simpan laporan pengerjaan jika ada file DAN belum ada yang upload
@@ -1049,7 +1060,7 @@ class PenugasanController extends Controller
             // Cek apakah sudah ada minimal 1 laporan untuk survei siklus ini
             $sudahAdaLaporan = LaporanPengerjaan::whereHas('penugasan', function ($q) use ($siklus) {
                 $q->where('siklus_id', $siklus->id)
-                  ->where('jenis', Penugasan::JENIS_SURVEI);
+                    ->where('jenis', Penugasan::JENIS_SURVEI);
             })->exists();
 
             if ($sudahAdaLaporan) {
@@ -1102,18 +1113,19 @@ class PenugasanController extends Controller
      * FR-3.7: Surveior "sedang bertugas" di-exclude.
      * FR-3.8: Batas penugasan per periode (jika diaktifkan).
      *
-     * @param  \Illuminate\Database\Eloquent\Collection  $kandidat
+     * @param  Collection  $kandidat
      */
-    public function getEligibleCandidates(SiklusAkreditasi $siklus, string $peran): \Illuminate\Database\Eloquent\Collection
+    public function getEligibleCandidates(SiklusAkreditasi $siklus, string $peran): Collection
     {
         return self::getEligibleCandidatesFor($siklus, $peran);
     }
 
-    public static function getEligibleCandidatesFor(SiklusAkreditasi $siklus, string $peran): \Illuminate\Database\Eloquent\Collection
+    public static function getEligibleCandidatesFor(SiklusAkreditasi $siklus, string $peran): Collection
     {
         // Dapatkan pengaturan batas per periode
-        $batasAktif = KonfigurasiPenugasan::boolValue('batas_periode_aktif');
-        $batasNilai = KonfigurasiPenugasan::intValue('batas_periode_nilai', 0);
+        $settings = KonfigurasiPenugasan::periodSettings($siklus->lembaga_id);
+        $batasAktif = $settings['batas_periode_aktif']->nilai === '1';
+        $batasNilai = (int) $settings['batas_periode_nilai']->nilai;
 
         $query = TenagaAhli::query()
             ->whereIn('peran', [$peran, TenagaAhli::PERAN_KEDUA])
@@ -1144,6 +1156,7 @@ class PenugasanController extends Controller
                 $activeCount = Penugasan::where('tenaga_ahli_id', $ta->id)
                     ->whereIn('status', [Penugasan::STATUS_SEDANG_BERTUGAS, Penugasan::STATUS_MENUNGGU])
                     ->count();
+
                 return $activeCount < $ta->batas_penugasan_per_periode;
             });
         }

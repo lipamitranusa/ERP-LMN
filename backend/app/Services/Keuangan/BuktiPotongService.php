@@ -2,13 +2,15 @@
 
 namespace App\Services\Keuangan;
 
-use App\Models\Lembaga;
 use App\Models\LedgerEntry;
+use App\Models\Lembaga;
+use App\Models\PembayaranHonor;
 use App\Models\Penugasan;
 use App\Models\SuratTugas;
 use App\Models\TenagaAhli;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * BuktiPotongService — penerbitan bukti potong pajak per periode.
@@ -25,10 +27,14 @@ use Illuminate\Support\Collection;
  * honor penerima; bukti potong PPh 21 yang menjadi kewajiban perusahaan
  * untuk dilaporkan.
  *
- * Filter lunas: hanya honor yang sudah dibayar (status_pembayaran='lunas')
- * yang masuk bukti potong. Honor yang masih outstanding (belum_dibayar)
- * TIDAK masuk — bukti potong diterbitkan saat pembayaran terealisasi
- * (sesuai praktik pelaporan PPh 21 DJP).
+ * Filter lunas: hanya honor yang **sudah dibayar** yang masuk bukti
+ * potong. Flag `ledger_entries.status_pembayaran` ditulis `lunas` sejak
+ * pembayaran **disetujui**, jadi flag itu sendiri bukan bukti kas keluar —
+ * pembacaannya dikoreksi bukti: honor yang pembayarannya disetujui tetapi
+ * belum punya jurnal settlement (Bank Keluar) dikeluarkan dari bukti
+ * potong. Honor yang masih outstanding (belum_dibayar) TIDAK masuk —
+ * bukti potong diterbitkan saat pembayaran terealisasi (sesuai praktik
+ * pelaporan PPh 21 DJP).
  */
 class BuktiPotongService
 {
@@ -126,6 +132,7 @@ class BuktiPotongService
         if (! $ta->kode_objek_pajak) {
             return false;
         }
+
         return true;
     }
 
@@ -282,6 +289,7 @@ class BuktiPotongService
         $dom->preserveWhiteSpace = false;
         $dom->formatOutput = true;
         $dom->loadXML($xml->asXML());
+
         return $dom->saveXML() ?: $xml->asXML();
     }
 
@@ -298,6 +306,7 @@ class BuktiPotongService
         }
         $snapshot = $e->detail['tarif_snapshot'] ?? null;
         $tarif = $snapshot['pph']['tarif_persen'] ?? null;
+
         return $tarif !== null ? round((float) $tarif, 7) : 0.0;
     }
 
@@ -372,6 +381,7 @@ class BuktiPotongService
         if (! $npwp) {
             return '';
         }
+
         return preg_replace('/\D/', '', $npwp);
     }
 
@@ -387,6 +397,7 @@ class BuktiPotongService
             return '000000';
         }
         $digits = preg_replace('/\D/', '', $kode);
+
         return str_pad((string) $digits, 6, '0', STR_PAD_LEFT);
     }
 
@@ -401,8 +412,20 @@ class BuktiPotongService
 
     /**
      * Load semua LedgerEntry honor (AP Surveior/Verifikator/Rekomendator)
-     * yang sudah dibayar (lunas) dalam satu bulan kalender, dengan
+     * yang **sudah dibayar** dalam satu bulan kalender, dengan
      * seluruh relasi yang dibutuhkan untuk XML BP21.
+     *
+     * "Sudah dibayar" ditentukan dari flag warisan
+     * `ledger_entries.status_pembayaran` **yang dikoreksi bukti**: honor
+     * yang pembayarannya sudah **disetujui** tetapi belum punya jurnal
+     * settlement (Bank Keluar) berarti kasnya belum keluar, dan honor
+     * seperti itu tidak boleh masuk bukti potong — bukti pajak yang
+     * menyatakan pembayaran yang tidak pernah terjadi.
+     *
+     * Flag warisan tidak dihapus, tidak ditafsir ulang, dan tidak
+     * diperbarui massal: hanya pembacaannya yang dikoreksi. Entry yang
+     * tidak punya request pembayaran sama sekali tidak bisa dibantah,
+     * jadi tetap ikut seperti sebelumnya.
      */
     private function loadEntries(int $tahun, int $bulan): Collection
     {
@@ -417,10 +440,38 @@ class BuktiPotongService
             ])
             ->whereNotNull('penerima_tenaga_ahli_id')
             ->where('status_pembayaran', LedgerEntry::STATUS_LUNAS)
+            ->whereNotExists($this->subqueryDisetujuiTanpaSettlement())
             ->whereBetween('created_at', [$start, $end])
             ->with(['penerima', 'siklus.faskes', 'siklus.pks'])
             ->orderBy('penerima_tenaga_ahli_id')
             ->orderBy('created_at')
             ->get();
+    }
+
+    /**
+     * Subquery: entry honor yang pembayarannya sudah disetujui tetapi
+     * belum punya jurnal settlement — jadi belum ada bukti kas keluar.
+     */
+    private function subqueryDisetujuiTanpaSettlement(): \Closure
+    {
+        $lembagaId = session('lembaga_id');
+
+        return function ($q) use ($lembagaId) {
+            $q->select(DB::raw(1))
+                ->from('pembayaran_honor_detail as d')
+                ->join('pembayaran_honor as p', 'p.id', '=', 'd.pembayaran_honor_id')
+                ->whereColumn('d.ledger_entry_id', 'ledger_entries.id')
+                ->where('p.status', PembayaranHonor::STATUS_DISETUJUI)
+                ->whereNotExists(function ($j) use ($lembagaId) {
+                    $j->select(DB::raw(1))
+                        ->from('jurnal_umum')
+                        ->whereColumn('jurnal_umum.ref_id', 'p.id')
+                        ->where('jurnal_umum.ref_type', SettlementJournalService::REF_AP_HONOR_SETTLEMENT);
+
+                    if ($lembagaId) {
+                        $j->where('jurnal_umum.lembaga_id', $lembagaId);
+                    }
+                });
+        };
     }
 }

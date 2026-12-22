@@ -28,3 +28,13 @@ export function writeJson(key, value) {
     // localStorage penuh / diblokir browser — abaikan, state tetap di memori.
   }
 }
+
+/**
+ * Penyimpanan lemma_id aktif bisa diubah di luar provider (mis. setelah
+ * login), jadi provider harus diberi tahu agar state-nya ikut berubah.
+ */
+export const LEMBAGA_CHANGED_EVENT = "erp:lembaga-changed";
+
+export function notifyLembagaChanged() {
+  window.dispatchEvent(new Event(LEMBAGA_CHANGED_EVENT));
+}

@@ -3,6 +3,7 @@ import { useApi } from "@/hooks/useApi";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import PeriodeTutupBanner from "./PeriodeTutupBanner";
 
 function formatRp(n) {
   return `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
@@ -53,6 +54,7 @@ export default function AccountingBukuBesar() {
   const qs = `/keuangan/accounting/buku-besar?tahun=${filter.tahun}&bulan=${filter.bulan}`;
   const { data: bbData, isLoading: loading } = useApi(["buku-besar", filter.tahun, filter.bulan], qs);
   const data = bbData?.data || [];
+  const periode = bbData?.periode || null;
 
   const detailQs = selectedAkun ? `/keuangan/accounting/buku-besar/${selectedAkun.id}?tahun=${filter.tahun}&bulan=${filter.bulan}` : null;
   const { data: detailData, isLoading: loadingDetail } = useApi(
@@ -115,6 +117,8 @@ export default function AccountingBukuBesar() {
           <Button>Tampilkan</Button>
         </div>
       </Card>
+
+      <PeriodeTutupBanner periode={periode} />
 
       {loading ? (
         <div className="p-10 text-center text-muted-foreground">Memuat...</div>
@@ -189,6 +193,8 @@ export default function AccountingBukuBesar() {
               const dd = detailData?.data || detailData;
               return (
             <>
+              <PeriodeTutupBanner periode={dd.periode} />
+
               <div className="grid grid-cols-4 gap-3 mb-4">
                 {[
                   { label: "Saldo Awal", value: formatRp(dd.saldo_awal), color: "" },

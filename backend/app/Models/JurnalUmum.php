@@ -2,18 +2,22 @@
 
 namespace App\Models;
 
+use App\Services\Keuangan\JurnalAmount;
 use App\Traits\BelongsToLembaga;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class JurnalUmum extends Model
 {
-    use HasUuids, BelongsToLembaga;
+    use BelongsToLembaga, HasUuids;
 
     public $incrementing = false;
+
     protected $keyType = 'string';
+
     protected $table = 'jurnal_umum';
 
     protected $fillable = [
@@ -51,8 +55,27 @@ class JurnalUmum extends Model
         return $this->belongsTo(AkunPengguna::class, 'dibuat_oleh');
     }
 
+    /**
+     * Jurnal dianggap seimbang bila:
+     *   - total_debit header = total_kredit header, dan
+     *   - jumlah baris detail = total header (keduanya sisi).
+     *
+     * Memeriksa detail penting karena header bisa saja tersimpan seimbang
+     * sementara baris detailnya berbeda — jurnal seperti itu memalsukan
+     * neraca saldo.
+     */
     public function isBalanced(): bool
     {
-        return bccomp($this->total_debit, $this->total_kredit, 2) === 0;
+        if (! JurnalAmount::seimbang((float) $this->total_debit, (float) $this->total_kredit)) {
+            return false;
+        }
+
+        $detail = DB::table('jurnal_umum_detail')
+            ->where('jurnal_umum_id', $this->id)
+            ->selectRaw('COALESCE(SUM(debit), 0) as d, COALESCE(SUM(kredit), 0) as k')
+            ->first();
+
+        return JurnalAmount::seimbang((float) $detail->d, (float) $this->total_debit)
+            && JurnalAmount::seimbang((float) $detail->k, (float) $this->total_kredit);
     }
 }

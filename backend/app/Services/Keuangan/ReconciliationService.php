@@ -2,7 +2,6 @@
 
 namespace App\Services\Keuangan;
 
-use App\Models\Invoice;
 use App\Models\LedgerEntry;
 use App\Models\SiklusAkreditasi;
 use Carbon\Carbon;
@@ -69,25 +68,37 @@ class ReconciliationService
     {
         $tanggal = $this->resolveTanggal($filters);
 
+        // Agregasi ledger per siklus DI DAHULU, lalu digabung ke siklus.
+        // Kalau ledger_entries digabung langsung ke siklus_akreditasi,
+        // setiap entri honor mengalikan baris entri pemasukan (join
+        // kartesial) sehingga total pemasukan & honor ikut mengembang.
+        $pemasukan = DB::table('ledger_entries')
+            ->whereIn('tipe', [
+                LedgerEntry::TIPE_PIUTANG_LUNAS,
+                LedgerEntry::TIPE_PENYESUAIAN_PKS,
+                LedgerEntry::TIPE_REFUND,
+            ])
+            ->groupBy('siklus_id')
+            ->select('siklus_id')
+            ->selectRaw('COALESCE(SUM(nominal_neto), 0) as total');
+
+        $honorSurveior = DB::table('ledger_entries')
+            ->where('tipe', LedgerEntry::TIPE_AP_HONOR_SURVEIOR)
+            ->groupBy('siklus_id')
+            ->select('siklus_id')
+            ->selectRaw('COALESCE(SUM(nominal_bruto), 0) as bruto, COALESCE(SUM(potongan_ppn), 0) as ppn, COALESCE(SUM(potongan_pph), 0) as pph');
+
+        $honorVerifikator = DB::table('ledger_entries')
+            ->where('tipe', LedgerEntry::TIPE_AP_HONOR_VERIFIKATOR)
+            ->groupBy('siklus_id')
+            ->select('siklus_id')
+            ->selectRaw('COALESCE(SUM(nominal_bruto), 0) as bruto, COALESCE(SUM(potongan_ppn), 0) as ppn, COALESCE(SUM(potongan_pph), 0) as pph');
+
         $rows = DB::table('siklus_akreditasi')
             ->join('faskes', 'faskes.id', '=', 'siklus_akreditasi.faskes_id')
-            ->leftJoin('invoice', 'invoice.siklus_id', '=', 'siklus_akreditasi.id')
-            ->leftJoin('ledger_entries as le_pemasukan', function ($join) {
-                $join->on('le_pemasukan.siklus_id', '=', 'siklus_akreditasi.id')
-                    ->whereIn('le_pemasukan.tipe', [
-                        LedgerEntry::TIPE_PIUTANG_LUNAS,
-                        LedgerEntry::TIPE_PENYESUAIAN_PKS,
-                        LedgerEntry::TIPE_REFUND,
-                    ]);
-            })
-            ->leftJoin('ledger_entries as le_surveior', function ($join) {
-                $join->on('le_surveior.siklus_id', '=', 'siklus_akreditasi.id')
-                    ->where('le_surveior.tipe', '=', LedgerEntry::TIPE_AP_HONOR_SURVEIOR);
-            })
-            ->leftJoin('ledger_entries as le_verifikator', function ($join) {
-                $join->on('le_verifikator.siklus_id', '=', 'siklus_akreditasi.id')
-                    ->where('le_verifikator.tipe', '=', LedgerEntry::TIPE_AP_HONOR_VERIFIKATOR);
-            })
+            ->leftJoinSub($pemasukan, 'le_pemasukan', 'le_pemasukan.siklus_id', '=', 'siklus_akreditasi.id')
+            ->leftJoinSub($honorSurveior, 'le_surveior', 'le_surveior.siklus_id', '=', 'siklus_akreditasi.id')
+            ->leftJoinSub($honorVerifikator, 'le_verifikator', 'le_verifikator.siklus_id', '=', 'siklus_akreditasi.id')
             ->when($lembagaId = session('lembaga_id'), function ($q) use ($lembagaId) {
                 $q->where('siklus_akreditasi.lembaga_id', $lembagaId);
             })
@@ -103,13 +114,13 @@ class ReconciliationService
                 'faskes.nama as faskes_nama',
                 'faskes.tipe_faskes',
                 DB::raw('COUNT(DISTINCT siklus_akreditasi.id) as jumlah_siklus'),
-                DB::raw('COALESCE(SUM(le_pemasukan.nominal_neto), 0) as total_pemasukan'),
-                DB::raw('COALESCE(SUM(le_surveior.nominal_bruto), 0) as total_honor_surveior'),
-                DB::raw('COALESCE(SUM(le_verifikator.nominal_bruto), 0) as total_honor_verifikator'),
-                DB::raw('COALESCE(SUM(le_surveior.potongan_ppn), 0) + COALESCE(SUM(le_verifikator.potongan_ppn), 0) as total_potongan_ppn'),
-                DB::raw('COALESCE(SUM(le_surveior.potongan_pph), 0) + COALESCE(SUM(le_verifikator.potongan_pph), 0) as total_potongan_pph'),
+                DB::raw('COALESCE(SUM(le_pemasukan.total), 0) as total_pemasukan'),
+                DB::raw('COALESCE(SUM(le_surveior.bruto), 0) as total_honor_surveior'),
+                DB::raw('COALESCE(SUM(le_verifikator.bruto), 0) as total_honor_verifikator'),
+                DB::raw('COALESCE(SUM(le_surveior.ppn), 0) + COALESCE(SUM(le_verifikator.ppn), 0) as total_potongan_ppn'),
+                DB::raw('COALESCE(SUM(le_surveior.pph), 0) + COALESCE(SUM(le_verifikator.pph), 0) as total_potongan_pph'),
             ])
-            ->orderByDesc(DB::raw('COALESCE(SUM(le_pemasukan.nominal_neto), 0) - COALESCE(SUM(le_surveior.nominal_bruto), 0) - COALESCE(SUM(le_verifikator.nominal_bruto), 0)'))
+            ->orderByDesc(DB::raw('COALESCE(SUM(le_pemasukan.total), 0) - COALESCE(SUM(le_surveior.bruto), 0) - COALESCE(SUM(le_verifikator.bruto), 0)'))
             ->limit(100)
             ->get();
 
@@ -128,6 +139,7 @@ class ReconciliationService
             $row->margin_persen = $pemasukan > 0
                 ? round(($pemasukan - $totalHonor) / $pemasukan * 100, 2)
                 : 0.0;
+
             return $row;
         })->all();
     }
@@ -179,6 +191,7 @@ class ReconciliationService
         if ($tanggal) {
             $q->whereBetween('created_at', [$tanggal['dari'], $tanggal['sampai']]);
         }
+
         return (float) $q->sum('nominal_bruto');
     }
 
@@ -191,6 +204,7 @@ class ReconciliationService
         if ($tanggal) {
             $q->whereBetween('created_at', [$tanggal['dari'], $tanggal['sampai']]);
         }
+
         return (float) $q->sum($kolom);
     }
 }

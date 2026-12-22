@@ -3,6 +3,7 @@ import { useApi } from "@/hooks/useApi";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import PeriodeTutupBanner from "./PeriodeTutupBanner";
 
 function formatRp(n) {
   return `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
@@ -75,6 +76,8 @@ export default function AccountingDashboard() {
           </Button>
         </div>
       </Card>
+
+      <PeriodeTutupBanner periode={dash?.periode} />
 
       {!dash ? (
         <div className="p-10 text-center text-muted-foreground">Memuat dasbor akuntansi...</div>

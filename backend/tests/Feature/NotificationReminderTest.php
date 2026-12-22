@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\AkunPengguna;
+use App\Models\BuktiPembayaran;
 use App\Models\Faskes;
 use App\Models\Invoice;
 use App\Models\NotifikasiTagihan;
 use App\Models\Penugasan;
+use App\Models\Pks;
 use App\Models\SiklusAkreditasi;
 use App\Models\TenagaAhli;
 use App\Services\Notification\InvoiceReminderService;
@@ -14,7 +16,6 @@ use App\Services\Notification\Notifier;
 use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -26,6 +27,14 @@ class NotificationReminderTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+
+        // Tenant context wajib: model yang dibuat test harus punya lemma_id
+        // yang sama dengan session lemma saat endpoint dipanggil, kalau tidak
+        // relasi (invoice → bukti) tidak terlihat oleh global scope.
+        session([
+            'lembaga_id' => AkunPengguna::where('email', 'admin@erp.local')
+                ->firstOrFail()->lembaga_id,
+        ]);
 
         // Push demo Surveior out of eligible queue
         $demoSurveior = TenagaAhli::where('nomor_induk_surveior', 'NS-0001')->first();
@@ -53,7 +62,7 @@ class NotificationReminderTest extends TestCase
             'email' => $faskesEmail,
         ]);
 
-        $lembagaId = \App\Models\Lembaga::first()->id;
+        $lembagaId = session('lembaga_id');
         $siklus = SiklusAkreditasi::create([
             'id' => (string) Str::uuid(),
             'faskes_id' => $faskes->id,
@@ -66,7 +75,7 @@ class NotificationReminderTest extends TestCase
 
         $surveior = TenagaAhli::create([
             'id' => (string) Str::uuid(),
-            'nomor_induk_surveior' => 'NIS-TEST-' . Str::random(4),
+            'nomor_induk_surveior' => 'NIS-TEST-'.Str::random(4),
             'nama' => 'Surveior Test',
             'peran' => 'surveior',
             'status_aktif' => 'Aktif',
@@ -82,12 +91,12 @@ class NotificationReminderTest extends TestCase
         ]);
 
         // Create real PKS to satisfy foreign key on invoice
-        $pks = \App\Models\Pks::create([
+        $pks = Pks::create([
             'id' => (string) Str::uuid(),
             'siklus_id' => $siklus->id,
-            'nomor_pks' => 'PKS/NOTIF/' . strtoupper(Str::random(4)),
+            'nomor_pks' => 'PKS/NOTIF/'.strtoupper(Str::random(4)),
             'dibuat_oleh' => AkunPengguna::first()->id,
-            'status' => \App\Models\Pks::STATUS_DISETUJUI,
+            'status' => Pks::STATUS_DISETUJUI,
             'tanggal_disetujui' => now()->subDays(20)->toDateString(),
         ]);
 
@@ -95,7 +104,7 @@ class NotificationReminderTest extends TestCase
             'id' => (string) Str::uuid(),
             'pks_id' => $pks->id,
             'siklus_id' => $siklus->id,
-            'nomor_invoice' => 'INV/NOTIF/' . strtoupper(Str::random(4)),
+            'nomor_invoice' => 'INV/NOTIF/'.strtoupper(Str::random(4)),
             'dibuat_oleh' => AkunPengguna::first()->id,
             'total_tagihan' => 5_000_000,
             'status' => $invoiceStatus,
@@ -128,7 +137,7 @@ class NotificationReminderTest extends TestCase
         ]);
     }
 
-    public function test_ac9_overdue_reminder_NOT_sent_when_survei_not_running(): void
+    public function test_ac9_overdue_reminder_no_t_sent_when_survei_not_running(): void
     {
         // Penugasan belum mulai (status: menunggu) — bukan "sedang_bertugas"
         [$siklus, $penugasan, $invoice, $faskes] = $this->makeSiklusWithPenugasan(
@@ -147,7 +156,7 @@ class NotificationReminderTest extends TestCase
         ]);
     }
 
-    public function test_ac9_overdue_reminder_NOT_sent_when_invoice_already_lunas(): void
+    public function test_ac9_overdue_reminder_no_t_sent_when_invoice_already_lunas(): void
     {
         [$siklus, $penugasan, $invoice, $faskes] = $this->makeSiklusWithPenugasan(
             invoiceStatus: Invoice::STATUS_LUNAS,
@@ -193,7 +202,7 @@ class NotificationReminderTest extends TestCase
         $service = app(InvoiceReminderService::class);
         $result = $service->processDailyReminders();
 
-        $this->assertEquals(1, $result['count'], 'Errors: ' . $result['errors'] . ' Invoice due: ' . $invoice->due_date->toDateString());
+        $this->assertEquals(1, $result['count'], 'Errors: '.$result['errors'].' Invoice due: '.$invoice->due_date->toDateString());
         $this->assertDatabaseHas('notifikasi_tagihan', [
             'siklus_id' => $siklus->id,
             'jenis' => NotifikasiTagihan::JENIS_TAGIHAN_H3,
@@ -222,7 +231,7 @@ class NotificationReminderTest extends TestCase
         $this->travelBack();
     }
 
-    public function test_h3_reminder_NOT_sent_on_unrelated_day(): void
+    public function test_h3_reminder_no_t_sent_on_unrelated_day(): void
     {
         $this->travelTo(Carbon::parse('2026-10-05'));  // jauh dari due date
         [$siklus, $penugasan, $invoice, $faskes] = $this->makeSiklusWithPenugasan(
@@ -397,14 +406,14 @@ class NotificationReminderTest extends TestCase
             faskesPhone: '081234567890', faskesEmail: 'rs.demo@example.com',
         );
 
-        \App\Models\BuktiPembayaran::create([
+        BuktiPembayaran::create([
             'id' => (string) Str::uuid(),
             'invoice_id' => $invoice->id,
             'submitted_by' => AkunPengguna::first()->id,
             'nominal' => 1_000_000,
-            'metode' => \App\Models\BuktiPembayaran::METODE_TRANSFER,
-            'status_verifikasi' => \App\Models\BuktiPembayaran::STATUS_MENUNGGU,
-            'sumber' => \App\Models\BuktiPembayaran::SUMBER_MANUAL,
+            'metode' => BuktiPembayaran::METODE_TRANSFER,
+            'status_verifikasi' => BuktiPembayaran::STATUS_MENUNGGU,
+            'sumber' => BuktiPembayaran::SUMBER_MANUAL,
             'tanggal_submit' => now(),
         ]);
 
@@ -430,14 +439,14 @@ class NotificationReminderTest extends TestCase
             faskesPhone: '081234567890', faskesEmail: 'rs.demo@example.com',
         );
 
-        \App\Models\BuktiPembayaran::create([
+        BuktiPembayaran::create([
             'id' => (string) Str::uuid(),
             'invoice_id' => $invoice->id,
             'submitted_by' => AkunPengguna::first()->id,
             'nominal' => 5_000_000,
-            'metode' => \App\Models\BuktiPembayaran::METODE_TRANSFER,
-            'status_verifikasi' => \App\Models\BuktiPembayaran::STATUS_MENUNGGU,
-            'sumber' => \App\Models\BuktiPembayaran::SUMBER_MANUAL,
+            'metode' => BuktiPembayaran::METODE_TRANSFER,
+            'status_verifikasi' => BuktiPembayaran::STATUS_MENUNGGU,
+            'sumber' => BuktiPembayaran::SUMBER_MANUAL,
             'tanggal_submit' => now(),
         ]);
 

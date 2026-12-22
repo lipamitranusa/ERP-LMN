@@ -4,10 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\AkunPengguna;
 use App\Models\JurnalUmum;
-use App\Models\Lembaga;
 use App\Models\LedgerEntry;
-use App\Models\Penugasan;
+use App\Models\Lembaga;
 use App\Models\PembayaranHonor;
+use App\Models\Penugasan;
 use App\Models\SiklusAkreditasi;
 use App\Models\TenagaAhli;
 use App\Services\Keuangan\ApHonorService;
@@ -56,7 +56,8 @@ class ApKasKeluarTest extends TestCase
         // Siklus dibuat pada lemma user keuangan — supaya konsisten dengan
         // session('lembaga_id') saat request (guard lemma di controller).
         $user = AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail();
-        $lembaga = Lembaga::find($user->lembaga_id) ?? Lembaga::first();
+        $lembaga = Lembaga::findOrFail($user->lembaga_id);
+        session(['lembaga_id' => $lembaga->id]);
         $faskes = AkunPengguna::whereNotNull('faskes_id')->first()?->faskes;
 
         $siklus = SiklusAkreditasi::create([
@@ -70,7 +71,7 @@ class ApKasKeluarTest extends TestCase
 
         $surveior = TenagaAhli::create([
             'id' => (string) Str::uuid(),
-            'nomor_induk_surveior' => 'NIS-KK-' . strtoupper(Str::random(5)),
+            'nomor_induk_surveior' => 'NIS-KK-'.strtoupper(Str::random(5)),
             'nama' => 'Surveior Kas Keluar',
             'peran' => 'surveior',
             'status_aktif' => 'Aktif',
@@ -217,7 +218,16 @@ class ApKasKeluarTest extends TestCase
         ]);
     }
 
-    public function test_pembatalan_pembayaran_yang_sudah_dijurnal_membuat_jurnal_pembalik(): void
+    /**
+     * Batch C.4: pembatalan request pembayaran yang sudah punya jurnal
+     * settlement DITOLAK.
+     *
+     * Jalur lama membuat jurnal pembalik (Dr Kas/Bank, Cr Utang Honor) —
+     * itu membukukan uang masuk ke rekening tanpa bukti dana yang benar-benar
+     * masuk. Jalur itu ditutup (fail-closed): pembatalan ditolak dan tidak
+     * ada jurnal apa pun yang dibuat.
+     */
+    public function test_pembatalan_pembayaran_yang_sudah_dijurnal_ditolak_tanpa_jurnal_pembalik(): void
     {
         [, $entry] = $this->createHonorOutstanding();
         $pembayaran = $this->createDraftPayment($entry);
@@ -230,18 +240,24 @@ class ApKasKeluarTest extends TestCase
             ->assertOk();
 
         $result = app(ApHonorService::class)->cancelPayment($pembayaran->id, $userId, 'Salah bayar');
-        $this->assertTrue($result['success']);
+        $this->assertFalse($result['success'], 'Pembatalan setelah jurnal settlement harus ditolak.');
 
-        // Jurnal pembalik: Dr Kas/Bank, Cr Utang Honor
-        $this->assertDatabaseHas('jurnal_umum', [
+        // Tidak boleh ada jurnal pembalik settlement (Dr Bank).
+        $this->assertDatabaseMissing('jurnal_umum', [
             'ref_type' => SettlementJournalService::REF_AP_HONOR_REVERSAL,
             'ref_id' => $pembayaran->id,
         ]);
 
-        // Honor kembali ke belum_dibayar
+        // Jurnal settlement asli tetap ada.
+        $this->assertDatabaseHas('jurnal_umum', [
+            'ref_type' => SettlementJournalService::REF_AP_HONOR_SETTLEMENT,
+            'ref_id' => $pembayaran->id,
+        ]);
+
+        // Honor tidak dikembalikan ke belum_dibayar — pembatalannya ditolak.
         $this->assertDatabaseHas('ledger_entries', [
             'id' => $entry->id,
-            'status_pembayaran' => LedgerEntry::STATUS_BELUM_DIBAYAR,
+            'status_pembayaran' => LedgerEntry::STATUS_LUNAS,
         ]);
     }
 

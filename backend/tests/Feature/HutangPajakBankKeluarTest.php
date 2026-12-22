@@ -6,9 +6,8 @@ use App\Models\AkunPengguna;
 use App\Models\HutangPajak;
 use App\Models\JurnalUmum;
 use App\Models\Lembaga;
-use App\Models\LedgerEntry;
-use App\Models\Penugasan;
 use App\Models\PembayaranHonor;
+use App\Models\Penugasan;
 use App\Models\SiklusAkreditasi;
 use App\Models\TenagaAhli;
 use App\Services\Keuangan\ApHonorService;
@@ -18,6 +17,7 @@ use App\Services\Keuangan\SettlementJournalService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Tests\Fixtures\TaxRemittanceFixtures;
 use Tests\TestCase;
 
 /**
@@ -35,6 +35,7 @@ use Tests\TestCase;
 class HutangPajakBankKeluarTest extends TestCase
 {
     use RefreshDatabase;
+    use TaxRemittanceFixtures;
 
     protected function setUp(): void
     {
@@ -56,7 +57,8 @@ class HutangPajakBankKeluarTest extends TestCase
     private function createHutangPajak(): array
     {
         $user = AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail();
-        $lembaga = Lembaga::find($user->lembaga_id) ?? Lembaga::first();
+        $lembaga = Lembaga::findOrFail($user->lembaga_id);
+        session(['lembaga_id' => $lembaga->id]);
         $faskes = AkunPengguna::whereNotNull('faskes_id')->first()?->faskes;
 
         $siklus = SiklusAkreditasi::create([
@@ -70,7 +72,7 @@ class HutangPajakBankKeluarTest extends TestCase
 
         $surveior = TenagaAhli::create([
             'id' => (string) Str::uuid(),
-            'nomor_induk_surveior' => 'NIS-PAJ-' . strtoupper(Str::random(5)),
+            'nomor_induk_surveior' => 'NIS-PAJ-'.strtoupper(Str::random(5)),
             'nama' => 'Surveior Pajak',
             'peran' => 'surveior',
             'status_aktif' => 'Aktif',
@@ -112,6 +114,11 @@ class HutangPajakBankKeluarTest extends TestCase
     {
         [$hutang] = $this->createHutangPajak();
 
+        $this->verifikasiBuktiSetor(
+            $hutang,
+            AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail()->id,
+        );
+
         $result = app(HutangPajakService::class)->markAsPaid(
             hutangId: $hutang->id,
             userId: AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail()->id,
@@ -134,6 +141,11 @@ class HutangPajakBankKeluarTest extends TestCase
     public function test_bank_keluar_membuat_jurnal_dr_utang_pph21_cr_kas_bank(): void
     {
         [$hutang] = $this->createHutangPajak();
+
+        $this->verifikasiBuktiSetor(
+            $hutang,
+            AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail()->id,
+        );
 
         app(HutangPajakService::class)->markAsPaid(
             hutangId: $hutang->id,
@@ -170,6 +182,11 @@ class HutangPajakBankKeluarTest extends TestCase
     public function test_bank_keluar_adalah_idempotent(): void
     {
         [$hutang] = $this->createHutangPajak();
+
+        $this->verifikasiBuktiSetor(
+            $hutang,
+            AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail()->id,
+        );
 
         app(HutangPajakService::class)->markAsPaid(
             hutangId: $hutang->id,
@@ -213,6 +230,11 @@ class HutangPajakBankKeluarTest extends TestCase
     {
         [$hutang] = $this->createHutangPajak();
 
+        $this->verifikasiBuktiSetor(
+            $hutang,
+            AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail()->id,
+        );
+
         app(HutangPajakService::class)->markAsPaid(
             hutangId: $hutang->id,
             userId: AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail()->id,
@@ -240,13 +262,18 @@ class HutangPajakBankKeluarTest extends TestCase
     {
         [$hutang] = $this->createHutangPajak();
 
+        $this->verifikasiBuktiSetor(
+            $hutang,
+            AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail()->id,
+        );
+
         app(HutangPajakService::class)->markAsPaid(
             hutangId: $hutang->id,
             userId: AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail()->id,
         );
 
         $res = $this->actingAsKeuangan()
-            ->getJson('/api/keuangan/hutang-pajak/' . $hutang->id)
+            ->getJson('/api/keuangan/hutang-pajak/'.$hutang->id)
             ->assertOk();
 
         $this->assertFalse($res->json('data.sudah_dijurnal'));
@@ -256,7 +283,7 @@ class HutangPajakBankKeluarTest extends TestCase
             ->assertOk();
 
         $res = $this->actingAsKeuangan()
-            ->getJson('/api/keuangan/hutang-pajak/' . $hutang->id)
+            ->getJson('/api/keuangan/hutang-pajak/'.$hutang->id)
             ->assertOk();
 
         $this->assertTrue($res->json('data.sudah_dijurnal'));

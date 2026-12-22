@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Traits\BelongsToLembaga;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class KonfigurasiPenugasan extends Model
@@ -10,6 +11,7 @@ class KonfigurasiPenugasan extends Model
     use BelongsToLembaga;
 
     protected $table = 'konfigurasi_penugasan';
+
     public $timestamps = true;
 
     protected $fillable = ['lembaga_id', 'kunci', 'nilai', 'deskripsi'];
@@ -18,7 +20,7 @@ class KonfigurasiPenugasan extends Model
      * Query konfigurasi tanpa global scope 'lembaga' — helper ini selalu
      * menunjuk lemma secara eksplisit, jadi tidak boleh dibatasi session.
      */
-    private static function unscoped(): \Illuminate\Database\Eloquent\Builder
+    private static function unscoped(): Builder
     {
         return static::withoutGlobalScope('lembaga');
     }
@@ -48,6 +50,7 @@ class KonfigurasiPenugasan extends Model
             ->where('kunci', $kunci)
             ->whereNull('lembaga_id')
             ->first();
+
         return $row?->nilai;
     }
 
@@ -103,6 +106,27 @@ class KonfigurasiPenugasan extends Model
         }
     }
 
+    public const PERIOD_KEYS = ['batas_periode_aktif', 'batas_periode_nilai'];
+
+    public static function periodSettings(string $lembagaId): array
+    {
+        $rows = static::unscoped()->whereIn('kunci', self::PERIOD_KEYS)
+            ->where(fn ($q) => $q->whereNull('lembaga_id')->orWhere('lembaga_id', $lembagaId))
+            ->get()->groupBy('kunci');
+        $settings = [];
+        foreach (self::PERIOD_KEYS as $key) {
+            $options = $rows->get($key, collect());
+            $row = $options->firstWhere('lembaga_id', $lembagaId) ?? $options->first();
+            $valid = $key === 'batas_periode_aktif'
+                ? in_array($row?->nilai, ['0', '1'], true)
+                : filter_var($row?->nilai, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 20]]) !== false;
+            abort_unless($valid, 422, 'Konfigurasi batas periode belum tersedia atau tidak valid.');
+            $settings[$key] = $row;
+        }
+
+        return $settings;
+    }
+
     public static function boolValue(string $kunci, ?string $lembagaId = null): bool
     {
         return static::value($kunci, $lembagaId) === '1';
@@ -111,6 +135,7 @@ class KonfigurasiPenugasan extends Model
     public static function intValue(string $kunci, int $default = 0, ?string $lembagaId = null): int
     {
         $v = static::value($kunci, $lembagaId);
+
         return $v !== null ? (int) $v : $default;
     }
 

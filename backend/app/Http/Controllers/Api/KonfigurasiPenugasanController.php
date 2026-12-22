@@ -4,49 +4,47 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\KonfigurasiPenugasan;
-use App\Services\AuditService;
+use App\Models\Lembaga;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-/**
- * FR-3.8: Pengaturan Batas Penugasan per Periode.
- * Privilege: SDM & Siklus Penugasan
- */
 class KonfigurasiPenugasanController extends Controller
 {
-    /**
-     * GET /api/sdm/konfigurasi-penugasan
-     */
-    public function index(): JsonResponse
+    private function activeLembaga(Request $request): string
     {
-        return response()->json(['data' => KonfigurasiPenugasan::all()]);
+        $id = $request->user()->activeLembagaId();
+        abort_if($id === null || $request->query('lembaga_id', $id) !== $id
+            || $request->header('X-Lembaga-Id', $id) !== $id, 403, 'Lembaga tidak tersedia.');
+
+        return $id;
     }
 
-    /**
-     * PUT /api/sdm/konfigurasi-penugasan
-     * Update pengaturan batas penugasan.
-     */
-    public function update(Request $request, AuditService $audit): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $data = $request->validate([
-            'batas_periode_aktif' => 'sometimes|string|in:0,1',
-            'batas_periode_nilai' => 'sometimes|integer|min:1|max:20',
-        ]);
+        return response()->json(['data' => array_values(KonfigurasiPenugasan::periodSettings($this->activeLembaga($request)))]);
+    }
 
-        $updated = [];
-        foreach ($data as $kunci => $nilai) {
-            $row = KonfigurasiPenugasan::where('kunci', $kunci)->first();
-            if ($row) {
-                $row->forceFill(['nilai' => (string) $nilai])->save();
-                $updated[$kunci] = $nilai;
+    public function update(Request $request): JsonResponse
+    {
+        $id = $this->activeLembaga($request);
+        $body = $request->isJson() ? $request->json()->all() : $request->request->all();
+        abort_if(! $body || array_diff(array_keys($body), KonfigurasiPenugasan::PERIOD_KEYS), 422, 'Kunci konfigurasi tidak valid.');
+        $data = validator($body, [
+            'batas_periode_aktif' => 'sometimes|required|boolean',
+            'batas_periode_nilai' => 'sometimes|required|integer|min:1|max:20',
+        ])->validate();
+
+        $settings = DB::transaction(function () use ($id, $data) {
+            Lembaga::whereKey($id)->lockForUpdate()->firstOrFail();
+            $current = KonfigurasiPenugasan::periodSettings($id);
+            foreach ($data as $key => $value) {
+                KonfigurasiPenugasan::set($key, (string) (int) $value, $id, $current[$key]->deskripsi);
             }
-        }
 
-        return response()->json([
-            'data' => KonfigurasiPenugasan::all(),
-            'message' => empty($updated)
-                ? 'Tidak ada perubahan.'
-                : 'Pengaturan berhasil diperbarui.',
-        ]);
+            return array_values(KonfigurasiPenugasan::periodSettings($id));
+        });
+
+        return response()->json(['data' => $settings, 'message' => 'Pengaturan berhasil diperbarui.']);
     }
 }

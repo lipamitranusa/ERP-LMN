@@ -2,18 +2,19 @@
 
 namespace App\Services\Keuangan;
 
+use App\Exceptions\CustomerCreditBlockedException;
 use App\Models\AuditTrail;
 use App\Models\Invoice;
-use App\Models\KonfigurasiPajak;
+use App\Models\KonfigurasiPenugasan;
 use App\Models\LaporanVerifikasi;
 use App\Models\LedgerEntry;
+use App\Models\MasterBiayaTenagaAhli;
 use App\Models\NotifikasiTagihan;
 use App\Models\Penugasan;
 use App\Models\Pks;
-use App\Models\SiklusAkreditasi;
 use App\Services\LembagaResolver;
+use App\Services\Payment\InvoicePaidCalculator;
 use App\Services\Rekomendasi\DefaultReksaService;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -52,6 +53,8 @@ class LedgerService
         private HonorCalculator $honorCalc,
         private DefaultReksaService $reksa,
         private AccrualJournalService $accrual,
+        private CustomerCreditCancellationService $customerCredit,
+        private CustomerCreditLockService $creditLock,
     ) {}
 
     // ─────────────────────────────────────────────────────────────────────
@@ -61,7 +64,7 @@ class LedgerService
     /**
      * Catat Ledger Entry pemasukan saat Invoice lunas (atau refund).
      *
-     * Dipanggil dari {@see \App\Services\Payment\InvoicePaidCalculator}
+     * Dipanggil dari {@see InvoicePaidCalculator}
      * ketika status Invoice berubah ke LUNAS. Idempotent: jika sudah ada
      * entry piutang_lunas untuk invoice ini, tidak membuat duplikat.
      */
@@ -91,6 +94,7 @@ class LedgerService
                 'invoice_id' => $invoice->id,
                 'konfigurasi_pajak_id' => null,
                 'tipe' => LedgerEntry::TIPE_PIUTANG_LUNAS,
+                'status_pembayaran' => LedgerEntry::STATUS_LUNAS,
                 'nominal_bruto' => $amount,
                 'potongan_ppn' => 0,
                 'potongan_pph' => 0,
@@ -141,8 +145,8 @@ class LedgerService
      * Idempotent per penugasan: hanya satu entry honor_surveior per
      * Penugasan.
      *
-     * @return LedgerEntry|null  Entry yang dibuat/dikembalikan; null jika
-     *                           bukan penugasan survei atau sudah pernah.
+     * @return LedgerEntry|null Entry yang dibuat/dikembalikan; null jika
+     *                          bukan penugasan survei atau sudah pernah.
      */
     public function catatHonorSurveior(Penugasan $penugasan, ?float $nominalBruto = null): ?LedgerEntry
     {
@@ -350,6 +354,7 @@ class LedgerService
                 'siklus_id' => $siklus->id,
                 'lembaga_id' => $siklus->lembaga_id,
             ]);
+
             return null;
         }
         $ta = $akun->tenagaAhliTanpaScope();
@@ -371,7 +376,7 @@ class LedgerService
         // Lookup bruto dari master biaya
         $tipeFaskes = $siklus->faskes?->jenisFaskes?->kode;
         $master = $tipeFaskes
-            ? \App\Models\MasterBiayaTenagaAhli::resolveBruto('rekomendator', $tipeFaskes)
+            ? MasterBiayaTenagaAhli::resolveBruto('rekomendator', $tipeFaskes)
             : null;
         $bruto = (float) ($master?->tarif_dasar ?? self::HONOR_SURVEIOR_DEFAULT);
 
@@ -410,6 +415,7 @@ class LedgerService
     {
         $penugasanId = $penugasan->id;
         $tenagaAhliId = $penugasan->tenaga_ahli_id;
+
         return LedgerEntry::where('siklus_id', $penugasan->siklus_id)
             ->where('tipe', $tipe)
             ->where(function ($q) use ($penugasanId, $tenagaAhliId) {
@@ -434,29 +440,101 @@ class LedgerService
      *   - Catat Ledger Entry tipe 'penyesuaian_pks' dengan nominal = -tagihan_lama
      *     agar rekonsiliasi tidak dobel hitung
      *   - Audit trail
+     *
+     * `$klasifikasi` menyatakan jenis revisi (ADR-19). Tanpa klasifikasi
+     * (`null`) perlakuan yang berlaku adalah pembatalan ekonomi — sama
+     * seperti sebelum klasifikasi ini ada, sehingga tidak ada perubahan
+     * diam-diam pada semantik operasi.
+     *
+     * Klasifikasi yang **tidak** boleh sampai ke sini:
+     *   - `monetari` — koreksi selisih nominal belum diputuskan akuntan
+     *     (ADR-19, skenario E4). Jalur itu diblokir, bukan dikira-kira.
+     *   - `administratif` — revisi administratif tidak mengubah invoice
+     *     dan tidak membuat jurnal sama sekali; pemanggilnya harus
+     *     menjalanankan jalur revisi dokumen, bukan jalur ini.
+     *
+     * @throws CustomerCreditBlockedException
      */
     public function tandaiInvoiceSuperseded(
         Invoice $invoice,
         string $alasan,
         ?string $pksRevisiId = null,
+        ?string $klasifikasi = null,
     ): array {
+        $this->assertKlasifikasiRevisiBolehDijalankan($klasifikasi);
+
         $previousStatus = $invoice->status;
         $tagihan = (float) $invoice->total_tagihan;
 
         return DB::transaction(function () use ($invoice, $alasan, $pksRevisiId, $previousStatus, $tagihan) {
+            // Urutan kunci global: header pelanggan → invoice → reservasi.
+            //
+            // Jalur settlement dan alokasi memakai urutan itu. Jalur
+            // pembatalan ini membalik pengakuan piutang lalu menghitung
+            // sisa piutang untuk dikreditkan kembali ke pelanggan — dua
+            // langkah yang harus melihat keadaan yang sama. Kalau invoice
+            // tidak dikunci, settlement yang jalan bersamaan bisa mengubah
+            // piutang di tengah penghitungan dan kewajiban pelanggan
+            // menjadi lebih besar dari kas yang benar-benar diterima.
+            $siklus = $invoice->relationLoaded('siklus')
+                ? $invoice->siklus
+                : $invoice->siklus()->first();
+
+            $lembagaId = (string) ($siklus?->lembaga_id ?? '');
+            $faskesId = (string) ($siklus?->faskes_id ?? '');
+
+            if ($lembagaId !== '') {
+                $this->creditLock->kunciPelanggan($lembagaId, $faskesId);
+            }
+
+            Invoice::withoutGlobalScope('lembaga')
+                ->whereKey($invoice->id)
+                ->lockForUpdate()
+                ->first();
+
+            // Entri penyesuaian hanya boleh ada satu per invoice. Supersede
+            // berulang tidak boleh menambah adjustment kedua — kalau tidak,
+            // subledger piutang menghitung pengurangan piutang dua kali.
+            $penyesuaianLama = LedgerEntry::withoutGlobalScope('lembaga')
+                ->where('invoice_id', $invoice->id)
+                ->where('tipe', LedgerEntry::TIPE_PENYESUAIAN_PKS)
+                ->first();
+
+            if ($penyesuaianLama) {
+                Log::info('ledger.entry.penyesuaian_pks_sudah_ada', [
+                    'invoice_id' => $invoice->id,
+                    'entry_id' => $penyesuaianLama->id,
+                ]);
+
+                return [
+                    'invoice' => $invoice->fresh(),
+                    'adjustment_entry' => $penyesuaianLama,
+                    'customer_credit_mutation' => $this->customerCredit->cariMutasiUntukInvoice(
+                        (string) $this->lembagaIdOfInvoice($invoice),
+                        (string) $invoice->id,
+                    ),
+                ];
+            }
+
             $invoice->status = Invoice::STATUS_SUPERSEDED;
             $invoice->save();
 
             // Jurnal akrual pendapatan dibalik supaya pendapatan yang sudah
-            // recognized tidak tetap tampil di laba rugi.
-            try {
-                $this->accrual->reversePendapatanInvoice($invoice);
-            } catch (\Throwable $e) {
-                Log::warning('akrual.pendapatan.reversal.failed', [
-                    'invoice_id' => $invoice->id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
+            // recognized tidak tetap tampil di laba rugi. Kegagalan tidak
+            // boleh ditelan: kalau dibalik diam-diam, invoice tetap
+            // ditandai superseded sementara pembalikannya tidak pernah
+            // terbit — transaksi terlihat sukses padahal buku besarnya
+            // salah.
+            $pembalik = $this->accrual->reversePendapatanInvoice($invoice);
+
+            // Nominal penyesuaian mengikuti nominal yang benar-benar
+            // dibalik, bukan tagihan invoice. Kalau tagihan berubah setelah
+            // pengakuan, entri penyesuaian dan jurnal pembalik harus tetap
+            // berada pada nominal yang sama — kalau tidak, buku besar dan
+            // subledger piutang berbeda.
+            $nominalPembalikan = $pembalik
+                ? round((float) $pembalik->total_debit, 2)
+                : $tagihan;
 
             // Catat Ledger Entry penyesuaian — tipe khusus dengan nilai
             // negatif untuk menandai reversal piutang
@@ -466,12 +544,25 @@ class LedgerService
                 'invoice_id' => $invoice->id,
                 'konfigurasi_pajak_id' => null,
                 'tipe' => LedgerEntry::TIPE_PENYESUAIAN_PKS,
-                'nominal_bruto' => $tagihan,
+                'nominal_bruto' => $nominalPembalikan,
                 'potongan_ppn' => 0,
                 'potongan_pph' => 0,
-                'nominal_neto' => -$tagihan, // tanda negatif = reversal
+                'nominal_neto' => -$nominalPembalikan, // tanda negatif = reversal
                 'created_at' => now(),
             ]);
+
+            // Reklasifikasi sisa piutang menjadi kewajiban kredit pelanggan.
+            //
+            // Setelah pembalikan, piutang invoice ini bernilai negatif sebesar
+            // kas yang benar-benar masuk. Dana itu dikembalikan ke pelanggan
+            // sebagai kredit — dipindahkan ke akun kewajiban, bukan dipotong
+            // paksa dari piutang (ACC-04).
+            //
+            // Dilakukan setelah jurnal pembalik terbit supaya saldo piutang
+            // yang dihitung benar-benar berasal dari buku besar. Bila tidak
+            // ada dana pelanggan yang layak (invoice belum dibayar),
+            // layanan ini tidak membuat apa-apa.
+            $mutasiKredit = $this->customerCredit->reclassifyEligibleFunds($invoice);
 
             AuditTrail::create([
                 'id' => (string) Str::uuid(),
@@ -496,15 +587,61 @@ class LedgerService
             Log::info('ledger.entry.penyesuaian_pks', [
                 'invoice_id' => $invoice->id,
                 'entry_id' => $adjustment->id,
-                'tagihan' => $tagihan,
+                'tagihan' => $nominalPembalikan,
                 'alasan' => $alasan,
             ]);
 
             return [
                 'invoice' => $invoice->fresh(),
                 'adjustment_entry' => $adjustment,
+                'customer_credit_mutation' => $mutasiKredit,
             ];
         });
+    }
+
+    /**
+     * Tenant dari invoice — dipakai untuk pencarian scoped yang tidak boleh
+     * bergantung pada session.
+     */
+    private function lembagaIdOfInvoice(Invoice $invoice): ?string
+    {
+        $siklus = $invoice->relationLoaded('siklus') ? $invoice->siklus : $invoice->siklus()->first();
+
+        return $siklus?->lembaga_id;
+    }
+
+    /**
+     * Hanya pembatalan ekonomi yang boleh sampai ke jalur pembatalan
+     * invoice. Koreksi moneter dan revisi administratif punya jalur dan
+     * bukti sendiri; keduanya tidak boleh dilayani diam-diam lewat jalur
+     * pembatalan.
+     *
+     * @throws CustomerCreditBlockedException
+     */
+    private function assertKlasifikasiRevisiBolehDijalankan(?string $klasifikasi): void
+    {
+        if ($klasifikasi === null || $klasifikasi === InvoiceRevisionClassification::EKONOMI) {
+            return;
+        }
+
+        if ($klasifikasi === InvoiceRevisionClassification::MONETARI) {
+            throw new CustomerCreditBlockedException(
+                InvoiceRevisionClassification::PESAN_MONETARI_DIBLOKIR
+            );
+        }
+
+        if ($klasifikasi === InvoiceRevisionClassification::ADMINISTRATIF) {
+            throw new CustomerCreditBlockedException(
+                'Revisi administratif tidak mengubah kewajiban ekonomi pelanggan: invoice tetap aktif '
+                .'dan tidak ada jurnal yang dibuat. Jalur pembatalan invoice tidak dapat dipakai untuk '
+                .'revisi administratif.'
+            );
+        }
+
+        throw new CustomerCreditBlockedException(sprintf(
+            'Klasifikasi revisi "%s" tidak dikenal.',
+            $klasifikasi,
+        ));
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -653,7 +790,7 @@ class LedgerService
         // 1. Coba lookup dari master biaya (peran × tipe_faskes)
         $tipeFaskes = $penugasan->siklus?->faskes?->jenisFaskes?->kode;
         if ($tipeFaskes) {
-            $master = \App\Models\MasterBiayaTenagaAhli::resolveBruto($peran, $tipeFaskes);
+            $master = MasterBiayaTenagaAhli::resolveBruto($peran, $tipeFaskes);
             if ($master) {
                 return (float) $master->tarif_dasar;
             }
@@ -661,7 +798,7 @@ class LedgerService
 
         // 2. Fallback ke konfigurasi penugasan lama
         $key = "honor_{$peran}_default";
-        $value = \App\Models\KonfigurasiPenugasan::value($key);
+        $value = KonfigurasiPenugasan::value($key);
         if ($value !== null && is_numeric($value)) {
             return (float) $value;
         }

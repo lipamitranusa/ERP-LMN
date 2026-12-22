@@ -38,15 +38,25 @@ class SettlementRebuildCommand extends Command
         $errors = 0;
 
         if ($scope === 'all' || $scope === 'ar') {
-            $buktiList = BuktiPembayaran::where('status_verifikasi', BuktiPembayaran::STATUS_DITERIMA)->get();
+            // Urutan deterministik dan dikelompokkan per invoice, supaya
+            // urutan bukti yang sama dipakai command ini dan
+            // `recordArBankMasuk`. Urutan yang berbeda menghasilkan
+            // perhitungan kelebihan bayar yang berbeda untuk bukti yang sama.
+            $buktiList = BuktiPembayaran::where('status_verifikasi', BuktiPembayaran::STATUS_DITERIMA)
+                ->orderBy('invoice_id')
+                ->orderBy('tanggal_verifikasi')
+                ->orderBy('id')
+                ->get();
             $this->info("[AR] {$buktiList->count()} bukti diterima ditemukan.");
             foreach ($buktiList as $bukti) {
                 if ($svc->existingJurnal(SettlementJournalService::REF_PIUTANG_SETTLEMENT, $bukti->id)) {
                     $skipped++;
+
                     continue;
                 }
                 if ($dryRun) {
                     $this->line("  [dry-run] akan buat jurnal untuk bukti #{$bukti->id} (nominal: {$bukti->nominal})");
+
                     continue;
                 }
                 try {
@@ -66,10 +76,12 @@ class SettlementRebuildCommand extends Command
             foreach ($pembayaranList as $p) {
                 if ($svc->existingJurnal(SettlementJournalService::REF_AP_HONOR_SETTLEMENT, $p->id)) {
                     $skipped++;
+
                     continue;
                 }
                 if ($dryRun) {
                     $this->line("  [dry-run] akan buat jurnal untuk pembayaran #{$p->nomor_pembayaran} (total: {$p->total_nominal})");
+
                     continue;
                 }
                 try {
@@ -89,10 +101,12 @@ class SettlementRebuildCommand extends Command
             foreach ($hutangList as $h) {
                 if ($svc->existingJurnal(SettlementJournalService::REF_AP_PAJAK_SETTLEMENT, $h->id)) {
                     $skipped++;
+
                     continue;
                 }
                 if ($dryRun) {
                     $this->line("  [dry-run] akan buat jurnal untuk hutang #{$h->id} (jumlah: {$h->jumlah_pajak})");
+
                     continue;
                 }
                 try {
@@ -136,10 +150,12 @@ class SettlementRebuildCommand extends Command
         foreach ($invoiceList as $invoice) {
             if ($accrual->sudahAdaJurnalPendapatan($invoice)) {
                 $skipped++;
+
                 continue;
             }
             if ($dryRun) {
                 $this->line("  [dry-run] akan buat jurnal pendapatan untuk invoice {$invoice->nomor_invoice} (total: {$invoice->total_tagihan})");
+
                 continue;
             }
             try {
@@ -162,10 +178,12 @@ class SettlementRebuildCommand extends Command
         foreach ($entryList as $entry) {
             if ($accrual->sudahAdaJurnalBebanHonor($entry)) {
                 $skipped++;
+
                 continue;
             }
             if ($dryRun) {
                 $this->line("  [dry-run] akan buat jurnal beban honor untuk entry {$entry->id} (bruto: {$entry->nominal_bruto})");
+
                 continue;
             }
             try {
@@ -186,10 +204,12 @@ class SettlementRebuildCommand extends Command
             }
             if ($accrual->sudahAdaJurnalPembalikPendapatan($invoice)) {
                 $skipped++;
+
                 continue;
             }
             if ($dryRun) {
                 $this->line("  [dry-run] akan buat jurnal pembalik pendapatan untuk invoice {$invoice->nomor_invoice}");
+
                 continue;
             }
             try {

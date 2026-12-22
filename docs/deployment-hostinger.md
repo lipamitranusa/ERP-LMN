@@ -489,6 +489,37 @@ git checkout <commit-sebelumnya> && git pull --ff-only
 checkout commit tujuan lebih dulu, lalu jalankan langkah build + copy +
 migrate secara manual.
 
+### 8.1 Gerbang migrasi & maintenance (Batch PR)
+
+`scripts/deploy-hostinger.sh` sejak revisi Batch PR punya tiga gerbang
+tambahan. Semuanya opsional lewat environment variable, dan **default-nya
+fail-closed**:
+
+| Env | Default | Arti |
+|---|---|---|
+| `ALLOWED_PENDING_MIGRATIONS` | kosong | Nama migrasi (dipisah koma) yang boleh dieksekusi. Tanpa ini, **tidak ada** migrasi tertunda yang boleh jalan — deploy berhenti dengan pesan jelas. Ini mencegah skema produksi berubah tanpa persetujuan |
+| `SKIP_MIGRATE` | `0` | Lewati migrasi sepenuhnya |
+| `MAINTENANCE` | `0` | Nyalakan maintenance mode (write freeze) sebelum menukar kode. Tidak dinyalakan otomatis: kalau deploy gagal, situs dibiarkan dalam maintenance supaya aplikasi setengah ter-deploy tidak melayani trafik. `php artisan up` dijalankan manual **setelah** smoke test lulus atau rollback selesai |
+
+Contoh (window deploy):
+
+```sh
+cd ~/domains/lipamitranusa.com/app
+MAINTENANCE=1 ALLOWED_PENDING_MIGRATIONS='' bash scripts/deploy-hostinger.sh
+# ... smoke test ...
+cd ~/domains/lipamitranusa.com/app/backend && php artisan up
+```
+
+Sebelum menjalankan skrip, cek dulu status migrasi (read-only):
+
+```sh
+cd ~/domains/lipamitranusa.com/app/backend && php artisan migrate:status
+```
+
+Kalau ada baris "Pending", daftarkan **hanya** yang sudah disetujui produksi
+lalu jalankan ulang skrip dengan `ALLOWED_PENDING_MIGRATIONS` berisi nama
+migrasi tersebut (tanpa koma di awal/akhir).
+
 ---
 
 ## 9. Checklist sebelum trafik nyata

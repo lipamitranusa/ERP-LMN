@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useApi, useMutateKeys } from "@/hooks/useApi";
+import { usePeriodeTutupStatus } from "@/hooks/usePeriodeTutup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,6 +16,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import PeriodeTutupWarning from "./PeriodeTutupWarning";
 
 function formatRp(n) {
   return `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
@@ -58,6 +60,8 @@ export default function KasBankForm({ type, title, subtitle, color, icon, jenis 
 
   const [details, setDetails] = useState([{ coa_id: "", deskripsi: "", nominal: 0 }]);
   const watchedAkunKasBank = watch("akun_kas_bank");
+  const watchedTanggal = watch("tanggal");
+  const { tertutup: periodeTertutup } = usePeriodeTutupStatus(watchedTanggal);
   const selectedBank = bankAccounts.find(a => a.id === watchedAkunKasBank);
 
   const saveMutation = useMutateKeys(["history", type], {
@@ -222,6 +226,8 @@ export default function KasBankForm({ type, title, subtitle, color, icon, jenis 
               </div>
             </div>
 
+            <PeriodeTutupWarning tanggal={watchedTanggal} />
+
             <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 dark:text-slate-500">
               Kas/bank akan di-{isDebit ? "DEBIT" : "KREDIT"} dari{" "}
               {selectedBank ? `${selectedBank.kode} ${selectedBank.nama}` : "akun yang dipilih"}
@@ -319,7 +325,7 @@ export default function KasBankForm({ type, title, subtitle, color, icon, jenis 
 
             <DialogFooter className="gap-2 sm:gap-0 border-t pt-4">
               <Button type="button" variant="outline" onClick={() => setShowForm(false)} disabled={saveMutation.isPending}>Batal</Button>
-              <Button type="submit" disabled={saveMutation.isPending} style={{ background: color.accent }}>
+              <Button type="submit" disabled={saveMutation.isPending || periodeTertutup} style={{ background: color.accent }}>
                 {saveMutation.isPending ? "Menyimpan..." : `Simpan ${jenis}`}
               </Button>
             </DialogFooter>

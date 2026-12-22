@@ -2,14 +2,19 @@
 
 namespace App\Services\Keuangan;
 
+use App\Exceptions\JurnalKonteksLembagaException;
+use App\Exceptions\JurnalNomorException;
+use App\Exceptions\PeriodeTutupException;
 use App\Models\AuditTrail;
 use App\Models\Coa;
-use App\Models\KategoriJurnal;
 use App\Models\JurnalUmum;
 use App\Models\JurnalUmumDetail;
+use App\Models\KategoriJurnal;
 use App\Models\LedgerEntry;
+use App\Models\Lembaga;
 use App\Services\LembagaResolver;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -26,8 +31,20 @@ use Illuminate\Support\Str;
  */
 class AccountingService
 {
-    /** Kode akun kas & bank (1101 Kas, 1102-1104 Bank). */
+    /**
+     * Kode akun kas & bank warisan (1101 Kas, 1102-1104 Bank).
+     *
+     * @deprecated Gunakan {@see AkunKasService::KODE_KAS_BANK_WARISAN}. Konvensi
+     *             ini bukan pemetaan eksplisit per lembaga dan hanya boleh
+     *             dipakai lewat resolver.
+     */
     public const KODE_KAS_BANK = ['1101', '1102', '1103', '1104'];
+
+    public function __construct(
+        private PeriodeTutupService $periodeTutup,
+        private JurnalNomorService $jurnalNomor,
+        private AkunKasService $akunKas,
+    ) {}
 
     // ═══════════════════════════════════════════════════════════════════════
     // COA
@@ -67,23 +84,55 @@ class AccountingService
         return $coa;
     }
 
+    /**
+     * Ubah akun COA.
+     *
+     * Akun yang **sudah dipakai di jurnal umum** tidak boleh diubah
+     * klasifikasinya: `jenis` (kelompok laporan), `kelompok` (sisi normal)
+     * dan `kode` (identitas yang dirujuk lookup berbasis kode) mengikat
+     * sejarah pembukuan yang sudah terjadi. Mengubahnya menulis ulang
+     * laporan keuangan historis secara diam-diam. Aturan ini searah dengan
+     * {@see self::deleteCoa()}, yang juga menolak penghapusan akun yang
+     * sudah dipakai.
+     *
+     * Suntingan yang tidak mengubah klasifikasi (nama, deskripsi, urutan,
+     * kategori, status aktif) tetap boleh.
+     *
+     * @throws \RuntimeException bila klasifikasi akun berhistori diubah.
+     */
     public function updateCoa(string $id, array $data): ?Coa
     {
         $coa = Coa::find($id);
-        if (! $coa) return null;
+        if (! $coa) {
+            return null;
+        }
+
+        $klasifikasi = array_intersect_key($data, array_flip(['jenis', 'kelompok', 'kode']));
+
+        if ($klasifikasi !== [] && $coa->jurnalDetails()->exists()) {
+            throw new \RuntimeException(
+                'Akun ini sudah dipakai di jurnal umum sehingga jenis, kelompok, dan kodenya '
+                .'tidak bisa diubah. Nonaktifkan saja.'
+            );
+        }
+
         $coa->update($data);
+
         return $coa->fresh();
     }
 
     public function deleteCoa(string $id): bool
     {
         $coa = Coa::find($id);
-        if (! $coa) return false;
+        if (! $coa) {
+            return false;
+        }
         // Check if used in journal
         if ($coa->jurnalDetails()->exists()) {
             throw new \RuntimeException('Akun sudah digunakan di jurnal umum. Nonaktifkan saja.');
         }
         $coa->delete();
+
         return true;
     }
 
@@ -110,19 +159,25 @@ class AccountingService
     public function updateKategori(string $id, array $data): ?KategoriJurnal
     {
         $k = KategoriJurnal::find($id);
-        if (! $k) return null;
+        if (! $k) {
+            return null;
+        }
         $k->update($data);
+
         return $k->fresh();
     }
 
     public function deleteKategori(string $id): bool
     {
         $k = KategoriJurnal::find($id);
-        if (! $k) return false;
+        if (! $k) {
+            return false;
+        }
         if ($k->jurnalUmum()->exists()) {
             throw new \RuntimeException('Kategori sudah digunakan di jurnal. Nonaktifkan saja.');
         }
         $k->delete();
+
         return true;
     }
 
@@ -145,73 +200,332 @@ class AccountingService
             return ['success' => false, 'error' => 'Minimal 2 baris jurnal.'];
         }
 
-        $totalDebit = collect($details)->sum('debit');
-        $totalKredit = collect($details)->sum('kredit');
-
-        if (bccomp($totalDebit, $totalKredit, 2) !== 0) {
-            return ['success' => false, 'error' => 'Total debit (' . number_format($totalDebit, 0) . ') harus sama dengan total kredit (' . number_format($totalKredit, 0) . ').'];
+        $barisNominalBuruk = JurnalAmount::barisNominalTidakValid($details);
+        if ($barisNominalBuruk !== null) {
+            return ['success' => false, 'error' => 'Baris detail ke-'.$barisNominalBuruk.' memiliki nominal yang tidak valid (harus angka non-negatif).'];
         }
 
-        if (bccomp($totalDebit, 0, 2) === 0) {
+        $normalisasi = JurnalAmount::normalize($details);
+        $baris = $normalisasi['baris'];
+        $totalDebit = $normalisasi['total_debit'];
+        $totalKredit = $normalisasi['total_kredit'];
+
+        if (JurnalAmount::adaDriftPembulatan($details, $totalDebit, $totalKredit)) {
+            return ['success' => false, 'error' => 'Nominal jurnal harus maksimal 2 desimal. Nilai yang tidak dapat dibulatkan tanpa mengubah total tidak dapat disimpan.'];
+        }
+
+        if (! JurnalAmount::seimbang($totalDebit, $totalKredit)) {
+            return ['success' => false, 'error' => 'Total debit ('.number_format($totalDebit, 2, ',', '.').') harus sama dengan total kredit ('.number_format($totalKredit, 2, ',', '.').').'];
+        }
+
+        if ($totalDebit <= 0) {
             return ['success' => false, 'error' => 'Total transaksi tidak boleh nol.'];
         }
 
-        // Validate all COA exist
-        $coaIds = collect($details)->pluck('coa_id')->unique();
-        $coaCount = Coa::whereIn('id', $coaIds)->where('is_aktif', true)->count();
-        if ($coaCount !== $coaIds->count()) {
+        $barisGanda = JurnalAmount::barisTidakValid($baris);
+        if ($barisGanda !== null) {
+            return ['success' => false, 'error' => 'Baris detail ke-'.$barisGanda.' harus berisi nilai debit atau kredit saja — tidak boleh keduanya, tidak boleh nol.'];
+        }
+
+        // Scope lembaga — fail-closed. Tanpa konteks lembaga yang jelas,
+        // jurnal tidak boleh disimpan: global scope hanya aktif kalau
+        // session punya lemma, sehingga session kosong membuka celah
+        // jurnal lintas tenant.
+        $lembagaId = $data['lembaga_id'] ?? session('lembaga_id');
+        if ($lembagaId === null) {
+            return ['success' => false, 'error' => 'Konteks lembaga tidak tersedia. Pilih lembaga sebelum membuat jurnal.'];
+        }
+
+        // Tenant yang diminta tidak boleh berbeda dari tenant aktif —
+        // mencegah request memalsukan lemma_id milik tenant lain.
+        $lembagaSession = session('lembaga_id');
+        if ($lembagaSession !== null && (string) $lembagaSession !== (string) $lembagaId) {
+            return ['success' => false, 'error' => 'Lembaga jurnal tidak sesuai dengan lembaga aktif.'];
+        }
+
+        // Idempotensi berbasis referensi bisnis. `jurnal_umum` memiliki
+        // unique (ref_type, ref_id): percobaan kedua untuk referensi yang
+        // sama pasti ditolak database. Permintaan yang identik seharusnya
+        // mengembalikan jurnal yang sudah ada, bukan menjadi galat; dan
+        // permintaan yang memakai referensi sama tetapi isi berbeda harus
+        // ditolak secara eksplisit, bukan diam-diam memakai jurnal lama.
+        $refType = $data['ref_type'] ?? null;
+        $refId = $data['ref_id'] ?? null;
+        $punyaReferensi = is_string($refType) && $refType !== ''
+            && is_string($refId) && $refId !== '';
+
+        if ($punyaReferensi) {
+            $hasilReferensi = $this->periksaJurnalReferensi(
+                $refType,
+                $refId,
+                (string) $lembagaId,
+                $data,
+                $baris,
+                $totalDebit,
+                $totalKredit,
+            );
+
+            if ($hasilReferensi !== null) {
+                return $hasilReferensi;
+            }
+        }
+
+        // Validasi COA: ada, aktif, dan milik lembaga konteks.
+        $coaIds = collect($baris)->pluck('coa_id')->unique()->values();
+        $coas = Coa::withoutGlobalScope('lembaga')->whereIn('id', $coaIds)->get();
+
+        if ($coas->count() !== $coaIds->count() || $coas->contains(fn (Coa $c) => ! $c->is_aktif)) {
             return ['success' => false, 'error' => 'Sebagian akun tidak ditemukan atau tidak aktif.'];
         }
 
-        return DB::transaction(function () use ($data, $details, $totalDebit, $totalKredit, $coaIds) {
-            $kategori = ! empty($data['kategori_id'])
-                ? KategoriJurnal::find($data['kategori_id'])
-                : null;
-            $nomor = $this->generateNomorJurnal(
-                Carbon::parse($data['tanggal']),
-                $kategori?->jenis
-            );
+        $milikLembagaLain = $coas->contains(function (Coa $coa) use ($lembagaId) {
+            return $coa->lembaga_id !== null && (string) $coa->lembaga_id !== (string) $lembagaId;
+        });
 
-            $jurnal = JurnalUmum::create([
-                'id' => (string) Str::uuid(),
-                'nomor' => $nomor,
-                'tanggal' => $data['tanggal'],
-                'kategori_id' => $data['kategori_id'] ?? null,
-                'keterangan' => $data['keterangan'],
-                'ref_type' => $data['ref_type'] ?? null,
-                'ref_id' => $data['ref_id'] ?? null,
-                'total_debit' => round($totalDebit, 2),
-                'total_kredit' => round($totalKredit, 2),
-                'path_lampiran' => $data['path_lampiran'] ?? null,
-                'dibuat_oleh' => $data['userId'],
-                'lembaga_id' => DB::table('coa')->whereIn('id', $coaIds)->value('lembaga_id'),
-            ]);
+        if ($milikLembagaLain) {
+            return ['success' => false, 'error' => 'Sebagian akun tidak milik lembaga aktif.'];
+        }
 
-            foreach ($details as $d) {
-                JurnalUmumDetail::create([
+        // Periode yang sudah tertutup tidak boleh mendapat jurnal baru.
+        // Pemeriksaan yang menentukan dilakukan DI DALAM transaksi
+        // (lihat closure di bawah) dengan baris periode terkunci — bila
+        // diperiksa sebelum transaksi, penutupan periode bisa menyalip
+        // di antara pemeriksaan dan pencatatan.
+        try {
+            return DB::transaction(function () use ($data, $baris, $totalDebit, $totalKredit, $lembagaId) {
+                $this->periodeTutup->assertTerbukaDenganLock(
+                    Carbon::parse($data['tanggal']),
+                    (string) $lembagaId,
+                );
+
+                $kategori = ! empty($data['kategori_id'])
+                    ? KategoriJurnal::find($data['kategori_id'])
+                    : null;
+                $nomor = $this->jurnalNomor->generate(
+                    (string) $lembagaId,
+                    JurnalNomorPrefix::dariJenis($kategori?->jenis),
+                    Carbon::parse($data['tanggal']),
+                );
+
+                $jurnal = JurnalUmum::create([
                     'id' => (string) Str::uuid(),
-                    'jurnal_umum_id' => $jurnal->id,
-                    'coa_id' => $d['coa_id'],
-                    'debit' => round((float) ($d['debit'] ?? 0), 2),
-                    'kredit' => round((float) ($d['kredit'] ?? 0), 2),
-                    'keterangan' => $d['keterangan'] ?? null,
+                    'nomor' => $nomor,
+                    'tanggal' => $data['tanggal'],
+                    'kategori_id' => $data['kategori_id'] ?? null,
+                    'keterangan' => $data['keterangan'],
+                    'ref_type' => $data['ref_type'] ?? null,
+                    'ref_id' => $data['ref_id'] ?? null,
+                    'total_debit' => $totalDebit,
+                    'total_kredit' => $totalKredit,
+                    'path_lampiran' => $data['path_lampiran'] ?? null,
+                    'dibuat_oleh' => $data['userId'],
+                    'lembaga_id' => $lembagaId,
                 ]);
+
+                foreach ($baris as $d) {
+                    JurnalUmumDetail::create([
+                        'id' => (string) Str::uuid(),
+                        'jurnal_umum_id' => $jurnal->id,
+                        'coa_id' => $d['coa_id'],
+                        'debit' => $d['debit'],
+                        'kredit' => $d['kredit'],
+                        'keterangan' => $d['keterangan'] ?? null,
+                    ]);
+                }
+
+                $this->audit('jurnal_umum.created', $jurnal, $data['userId'], [
+                    'nomor' => $nomor,
+                    'total_debit' => $totalDebit,
+                    'total_kredit' => $totalKredit,
+                ]);
+
+                Log::info('jurnal_umum.created', [
+                    'id' => $jurnal->id,
+                    'nomor' => $nomor,
+                ]);
+
+                return ['success' => true, 'jurnal' => $jurnal->fresh(['details.coa', 'kategori'])];
+            });
+        } catch (PeriodeTutupException|JurnalKonteksLembagaException|JurnalNomorException $e) {
+            // Hanya kegagalan domain yang dikonversi menjadi pesan. Exception
+            // lain (mis. insert detail gagal karena constraint database)
+            // harus menerus — kalau ikut ditangkap, kegagalan tak terduga
+            // akan tersamar sebagai "validasi gagal" dan jurnal yatim bisa
+            // lolos tanpa terdeteksi.
+            return ['success' => false, 'error' => $e->getMessage()];
+        } catch (QueryException $e) {
+            // Balapan referensi: request lain membuat jurnal untuk referensi
+            // yang sama lebih dulu dan unique (ref_type, ref_id) menolak
+            // insert ini.
+            //
+            // Exception ini datang DI LUAR `DB::transaction`, sehingga
+            // transaksi sudah ter-rollback dan koneksi bersih — penting
+            // untuk PostgreSQL, yang membatalkan seluruh transaksi pada
+            // unique violation. Karena itu lookup ulang di bawah memakai
+            // koneksi yang sudah bersih, bukan koneksi yang ter-abort.
+            if ($punyaReferensi && $this->adalahPelanggaranReferensi($e)) {
+                $hasilReferensi = $this->periksaJurnalReferensi(
+                    $refType,
+                    $refId,
+                    (string) $lembagaId,
+                    $data,
+                    $baris,
+                    $totalDebit,
+                    $totalKredit,
+                );
+
+                if ($hasilReferensi !== null) {
+                    return $hasilReferensi;
+                }
             }
 
-            $this->audit('jurnal_umum.created', $jurnal, $data['userId'], [
-                'nomor' => $nomor,
-                'total_debit' => round($totalDebit, 2),
-                'total_kredit' => round($totalKredit, 2),
-            ]);
+            // Kegagalan infrastruktur lain tidak boleh ditelan.
+            throw $e;
+        }
+    }
 
-            Log::info('jurnal_umum.created', [
-                'id' => $jurnal->id,
-                'nomor' => $nomor,
-                'total' => $totalDebit,
-            ]);
+    /**
+     * Periksa jurnal yang sudah ada untuk referensi bisnis tertentu.
+     *
+     * Mengembalikan:
+     * - `null`  → tidak ada jurnal untuk referensi ini; pemanggil boleh
+     *              melanjutkan (atau exception-nya harus diteruskan).
+     * - array    → keputusan: jurnal yang sudah ada (permintaan identik)
+     *              atau penolakan (permintaan bentrok).
+     *
+     * Lookup selalu dibatasi pada tenant pemanggil. Jurnal milik tenant lain
+     * tidak pernah dikembalikan — tenant lain yang memakai referensi sama
+     * hanya dilaporkan sebagai konflik tanpa membuka isi jurnalnya.
+     *
+     * @param  array<int, array{coa_id: mixed, debit: mixed, kredit: mixed}>  $baris
+     */
+    private function periksaJurnalReferensi(
+        string $refType,
+        string $refId,
+        string $lembagaId,
+        array $data,
+        array $baris,
+        float $totalDebit,
+        float $totalKredit,
+    ): ?array {
+        $existing = JurnalUmum::withoutGlobalScope('lembaga')
+            ->where('lembaga_id', $lembagaId)
+            ->where('ref_type', $refType)
+            ->where('ref_id', $refId)
+            ->first();
 
-            return ['success' => true, 'jurnal' => $jurnal->fresh(['details.coa', 'kategori'])];
-        });
+        if ($existing instanceof JurnalUmum) {
+            if ($this->isiJurnalSama($existing, $data, $baris, $totalDebit, $totalKredit)) {
+                // Percobaan ulang yang identik: kembalikan jurnal yang sudah
+                // ada. Tidak ada jurnal baru, tidak ada counter baru.
+                return [
+                    'success' => true,
+                    'jurnal' => $existing->fresh(['details.coa', 'kategori']),
+                    'idempotent' => true,
+                ];
+            }
+
+            return [
+                'success' => false,
+                'error' => 'Referensi sudah dipakai jurnal lain dengan isi berbeda. '
+                    .'Jurnal yang ada tidak dapat digantikan pada referensi yang sama.',
+            ];
+        }
+
+        // Jurnal milik tenant lain pada referensi yang sama. Isinya tidak
+        // diekspos — hanya dilaporkan sebagai konflik.
+        $milikTenantLain = JurnalUmum::withoutGlobalScope('lembaga')
+            ->where('ref_type', $refType)
+            ->where('ref_id', $refId)
+            ->exists();
+
+        if ($milikTenantLain) {
+            return [
+                'success' => false,
+                'error' => 'Referensi sudah dipakai pada transaksi lain dan tidak dapat dipakai ulang.',
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Apakah dua isi jurnal dianggap sama?
+     *
+     * Identitas sebuah jurnal adalah tanggal, kategori, total, dan himpunan
+     * baris detailnya. Keterangan bersifat deskriptif sehingga tidak
+     * dijadikan bagian dari identitas.
+     *
+     * @param  array<int, array{coa_id: mixed, debit: mixed, kredit: mixed}>  $baris
+     */
+    private function isiJurnalSama(JurnalUmum $jurnal, array $data, array $baris, float $totalDebit, float $totalKredit): bool
+    {
+        if ($this->nominal($jurnal->total_debit) !== $this->nominal($totalDebit)) {
+            return false;
+        }
+
+        if ($this->nominal($jurnal->total_kredit) !== $this->nominal($totalKredit)) {
+            return false;
+        }
+
+        if (Carbon::parse($jurnal->tanggal)->toDateString() !== Carbon::parse($data['tanggal'])->toDateString()) {
+            return false;
+        }
+
+        if ((string) ($jurnal->kategori_id ?? '') !== (string) ($data['kategori_id'] ?? '')) {
+            return false;
+        }
+
+        $lama = $jurnal->details->map(fn ($d) => $this->barisSignature($d->coa_id, $d->debit, $d->kredit))
+            ->sort()->values()->all();
+
+        $baru = collect($baris)
+            ->map(fn ($d) => $this->barisSignature($d['coa_id'], $d['debit'] ?? 0, $d['kredit'] ?? 0))
+            ->sort()->values()->all();
+
+        return $lama === $baru;
+    }
+
+    private function barisSignature(mixed $coaId, mixed $debit, mixed $kredit): string
+    {
+        return implode('|', [
+            (string) $coaId,
+            $this->nominal($debit),
+            $this->nominal($kredit),
+        ]);
+    }
+
+    private function nominal(mixed $nilai): string
+    {
+        return number_format((float) $nilai, 2, '.', '');
+    }
+
+    /**
+     * Apakah exception ini pelanggaran unique pada referensi jurnal?
+     *
+     * Hanya pelanggaran unique `(ref_type, ref_id)` yang boleh ditangani
+     * sebagai balapan idempoten; pelanggaran unique lain (mis. nomor jurnal)
+     * harus diteruskan sebagai kegagalan infrastruktur.
+     */
+    private function adalahPelanggaranReferensi(QueryException $e): bool
+    {
+        $sql = $e->getSql();
+
+        if (! str_contains(strtolower($sql), 'jurnal_umum')) {
+            return false;
+        }
+
+        $pesan = strtolower($e->getMessage());
+
+        if (str_contains($pesan, 'jurnal_umum_ref_unique')) {
+            return true;
+        }
+
+        // Pelanggaran unique pada referensi menyebut kedua kolomnya.
+        // Menariknya, pelanggaran lain (mis. "data too long for column
+        // 'ref_type'") juga menyebut `ref_type` — karena itu kedua nama
+        // kolom harus muncul bersama-sama agar tidak salah klasifikasi.
+        return str_contains($pesan, 'ref_type') && str_contains($pesan, 'ref_id');
     }
 
     /**
@@ -237,7 +551,12 @@ class AccountingService
             return ['success' => false, 'error' => 'Jenis transaksi tidak valid.'];
         }
 
-        $coaBank = Coa::find($data['akun_kas_bank'] ?? null);
+        $lembagaId = $data['lembaga_id'] ?? session('lembaga_id');
+        if ($lembagaId === null) {
+            return ['success' => false, 'error' => 'Konteks lembaga tidak tersedia. Pilih lembaga sebelum membuat jurnal.'];
+        }
+
+        $coaBank = $this->coaUntukLembaga($data['akun_kas_bank'] ?? null, $lembagaId);
         if (! $coaBank || ! $coaBank->is_aktif) {
             return ['success' => false, 'error' => 'Akun Kas/Bank tidak ditemukan atau tidak aktif.'];
         }
@@ -252,15 +571,41 @@ class AccountingService
         // Contoh BKM: Kas DEBIT 400k, Detail1 KREDIT 200k, Detail2 KREDIT 200k. ✓
         $detailsRaw = $data['details'] ?? [];
         if (count($detailsRaw) > 0) {
-            // Validate all COA in details
-            $coaIds = collect($detailsRaw)->pluck('coa_id')->filter()->unique();
-            $validCount = Coa::whereIn('id', $coaIds)->where('is_aktif', true)->count();
-            if ($validCount !== $coaIds->count()) {
-                return ['success' => false, 'error' => 'Sebagian akun di rincian tidak valid atau tidak aktif.'];
+            // Setiap baris harus punya akun milik lemma konteks dan nominal
+            // positif yang bisa direpresentasikan. Baris tidak valid ditolak
+            // seluruhnya — bukan dilewati diam-diam, karena total kas/bank
+            // dihitung dari baris yang lolos, sehingga baris yang dilewati
+            // membuat jurnal terlihat seimbang padahal tidak pernah
+            // dicatat.
+            $details = [];
+            $totalNominal = 0.0;
+
+            foreach (array_values($detailsRaw) as $urutan => $r) {
+                $nominal = $r['nominal'] ?? null;
+
+                if (! JurnalAmount::nominalValid($nominal)) {
+                    return ['success' => false, 'error' => 'Nominal pada baris rincian ke-'.($urutan + 1).' bukan angka yang valid.'];
+                }
+
+                $nominal = (float) $nominal;
+                if ($nominal <= 0) {
+                    return ['success' => false, 'error' => 'Nominal pada baris rincian ke-'.($urutan + 1).' harus lebih dari nol.'];
+                }
+
+                $coaDetail = $this->coaUntukLembaga($r['coa_id'] ?? null, $lembagaId);
+                if (! $coaDetail || ! $coaDetail->is_aktif) {
+                    return ['success' => false, 'error' => 'Sebagian akun di rincian tidak valid atau tidak aktif.'];
+                }
+
+                $totalNominal += $nominal;
+                $details[] = [
+                    'coa_id' => $coaDetail->id,
+                    'debit' => $isDebitKas ? 0 : $nominal,
+                    'kredit' => $isDebitKas ? $nominal : 0,
+                    'keterangan' => $r['keterangan'] ?? null,
+                ];
             }
 
-            // Total = SUM(semua detail.nominal) — semua amounts ada di satu sisi sesuai jenis
-            $totalNominal = collect($detailsRaw)->sum(fn ($r) => (float) ($r['nominal'] ?? 0));
             if ($totalNominal <= 0) {
                 return ['success' => false, 'error' => 'Total nominal harus lebih dari nol.'];
             }
@@ -269,70 +614,92 @@ class AccountingService
             // BKM/KKM → kas masuk → kas DEBIT, counterpart KREDIT → kas di DEBIT
             // BKK/KKK → kas keluar → kas KREDIT, counterpart DEBIT → kas di KREDIT
             // Jadi: isDebitKas = (jenis == BKM/KKM) → Kas di DEBIT
-            $details = [[
-                'coa_id'    => $data['akun_kas_bank'],
-                'debit'     => $isDebitKas ? $totalNominal : 0,
-                'kredit'    => $isDebitKas ? 0 : $totalNominal,
+            array_unshift($details, [
+                'coa_id' => $coaBank->id,
+                'debit' => $isDebitKas ? $totalNominal : 0,
+                'kredit' => $isDebitKas ? 0 : $totalNominal,
                 'keterangan' => "Kas/Bank ({$coaBank->kode} {$coaBank->nama})",
-            ]];
-
-            // Detail lines: tiap baris di KREDIT (BKM/KKM) atau DEBIT (BKK/KKK)
-            foreach ($detailsRaw as $r) {
-                $nominal = (float) ($r['nominal'] ?? 0);
-                if ($nominal <= 0) continue;
-                $details[] = [
-                    'coa_id'    => $r['coa_id'],
-                    'debit'     => $isDebitKas ? 0 : $nominal,
-                    'kredit'    => $isDebitKas ? $nominal : 0,
-                    'keterangan' => $r['keterangan'] ?? null,
-                ];
-            }
+            ]);
 
             return $this->createJurnal([
-                'tanggal'     => $data['tanggal'],
+                'tanggal' => $data['tanggal'],
                 'kategori_id' => $kategoriId,
                 'keterangan' => $data['keterangan'] ?? '',
-                'details'    => $details,
-                'ref_type'  => $data['ref_type'] ?? null,
-                'ref_id'    => $data['ref_id'] ?? null,
-                'userId'    => $data['userId'],
+                'details' => $details,
+                'ref_type' => $data['ref_type'] ?? null,
+                'ref_id' => $data['ref_id'] ?? null,
+                'userId' => $data['userId'],
+                'lembaga_id' => $lembagaId,
             ]);
         }
 
         // ── Format single-row (legacy) ────────────────────────────────────
-        $nominal = (float) ($data['nominal'] ?? 0);
-        $coaCp = Coa::find($data['akun_counterpart'] ?? null);
+        $nominal = $data['nominal'] ?? null;
+        if (! JurnalAmount::nominalValid($nominal)) {
+            return ['success' => false, 'error' => 'Nominal bukan angka yang valid.'];
+        }
+
+        $nominal = (float) $nominal;
         if ($nominal <= 0) {
             return ['success' => false, 'error' => 'Nominal harus lebih dari nol.'];
         }
+
+        $coaCp = $this->coaUntukLembaga($data['akun_counterpart'] ?? null, $lembagaId);
         if (! $coaCp || ! $coaCp->is_aktif) {
             return ['success' => false, 'error' => 'Akun Counterpart tidak ditemukan atau tidak aktif.'];
         }
 
         $details = [
             [
-                'coa_id'    => $data['akun_kas_bank'],
-                'debit'     => $isDebitKas ? $nominal : 0,
-                'kredit'    => $isDebitKas ? 0 : $nominal,
+                'coa_id' => $coaBank->id,
+                'debit' => $isDebitKas ? $nominal : 0,
+                'kredit' => $isDebitKas ? 0 : $nominal,
                 'keterangan' => "Kas/Bank ({$coaBank->kode} {$coaBank->nama})",
             ],
             [
-                'coa_id'    => $data['akun_counterpart'],
-                'debit'     => $isDebitKas ? 0 : $nominal,
-                'kredit'    => $isDebitKas ? $nominal : 0,
+                'coa_id' => $coaCp->id,
+                'debit' => $isDebitKas ? 0 : $nominal,
+                'kredit' => $isDebitKas ? $nominal : 0,
                 'keterangan' => "Counterpart ({$coaCp->kode} {$coaCp->nama})",
             ],
         ];
 
         return $this->createJurnal([
-            'tanggal'     => $data['tanggal'],
+            'tanggal' => $data['tanggal'],
             'kategori_id' => $kategoriId,
             'keterangan' => $data['keterangan'] ?? '',
-            'details'    => $details,
-            'ref_type'   => $data['ref_type'] ?? null,
-            'ref_id'     => $data['ref_id'] ?? null,
-            'userId'     => $data['userId'],
+            'details' => $details,
+            'ref_type' => $data['ref_type'] ?? null,
+            'ref_id' => $data['ref_id'] ?? null,
+            'userId' => $data['userId'],
+            'lembaga_id' => $lembagaId,
         ]);
+    }
+
+    /**
+     * Ambil COA berdasarkan id, tanpa global scope, lalu pastikan COA itu
+     * boleh dipakai oleh lemma konteks.
+     *
+     * Global scope `lembaga` hanya aktif bila session punya lemma, sehingga
+     * `Coa::find()` tanpa pemeriksaan tambahan membuka celah lintas tenant
+     * ketika session kosong. Lookup di sini selalu eksplisit.
+     */
+    private function coaUntukLembaga(mixed $coaId, mixed $lembagaId): ?Coa
+    {
+        if (! is_string($coaId) || $coaId === '') {
+            return null;
+        }
+
+        $coa = Coa::withoutGlobalScope('lembaga')->find($coaId);
+        if (! $coa) {
+            return null;
+        }
+
+        if ($coa->lembaga_id !== null && (string) $coa->lembaga_id !== (string) $lembagaId) {
+            return null;
+        }
+
+        return $coa;
     }
 
     public function listJurnal(array $filters = []): Collection
@@ -347,7 +714,7 @@ class AccountingService
         }
         if (! empty($filters['tahun']) && ! empty($filters['bulan'])) {
             $q->whereYear('tanggal', $filters['tahun'])
-              ->whereMonth('tanggal', $filters['bulan']);
+                ->whereMonth('tanggal', $filters['bulan']);
         }
         if (! empty($filters['tanggal_dari']) && ! empty($filters['tanggal_sampai'])) {
             $q->whereBetween('tanggal', [$filters['tanggal_dari'], $filters['tanggal_sampai']]);
@@ -359,26 +726,81 @@ class AccountingService
             );
         }
 
-        return $q->orderByDesc('tanggal')->orderByDesc('created_at')->limit(500)->get()
-            ->map(fn (JurnalUmum $j) => $this->presentJurnal($j));
+        $jurnals = $q->orderByDesc('tanggal')->orderByDesc('created_at')->limit(500)->get();
+
+        // Peta bulan tertutup per tahun — supaya tidak perlu query per jurnal.
+        $petaTertutup = $this->periodeTutup->petaBulanTertutup(
+            $jurnals->map(fn (JurnalUmum $j) => (int) $j->tanggal->year)->all(),
+        );
+
+        return $jurnals->map(function (JurnalUmum $j) use ($petaTertutup) {
+            $data = $this->presentJurnal($j);
+
+            $tertutup = isset($petaTertutup[(int) $j->tanggal->year][(int) $j->tanggal->month]);
+            $data['periode_tertutup'] = $tertutup;
+
+            if ($tertutup) {
+                $data['can_delete'] = false;
+            }
+
+            return $data;
+        });
     }
 
     public function getJurnal(string $id): ?array
     {
         $j = JurnalUmum::with(['kategori', 'details.coa', 'pembuat'])->find($id);
+
         return $j ? $this->presentJurnal($j, withDetails: true) : null;
     }
 
     public function deleteJurnal(string $id, string $userId): bool
     {
         $j = JurnalUmum::find($id);
-        if (! $j) return false;
+        if (! $j) {
+            return false;
+        }
         if ($j->ref_type) {
             throw new \RuntimeException('Jurnal berasal dari transaksi sistem. Tidak dapat dihapus.');
         }
-        $j->details()->delete();
-        $j->delete();
-        return true;
+
+        // Penghapusan jurnal pada periode tertutup ditolak. Pemeriksaan
+        // dilakukan dengan baris periode terkunci di dalam transaksi —
+        // supaya penghapusan tidak bisa lolos di antara pemeriksaan dan
+        // hapus, dan detail + header terhapus secara atomik.
+        return DB::transaction(function () use ($j, $userId) {
+            $this->periodeTutup->assertTerbukaDenganLock(
+                Carbon::parse($j->tanggal),
+                $j->lembaga_id === null ? null : (string) $j->lembaga_id,
+            );
+
+            // Jejak audit penghapusan. Tanpa catatan ini, nomor jurnal yang
+            // pernah terbit lalu dihapus menjadi indistinguishable dari
+            // nomor yang hanya pernah dialokasikan — celah sekuensnya tidak
+            // bisa dijelaskan pada audit rekonsiliasi.
+            AuditTrail::create([
+                'id' => (string) Str::uuid(),
+                'aktor_id' => $userId,
+                'aksi' => 'jurnal_umum.deleted',
+                'target_type' => 'JurnalUmum',
+                'target_id' => $j->id,
+                'data_sebelum' => [
+                    'nomor' => $j->nomor,
+                    'tanggal' => Carbon::parse($j->tanggal)->toDateString(),
+                    'total_debit' => (float) $j->total_debit,
+                    'total_kredit' => (float) $j->total_kredit,
+                ],
+                'data_sesudah' => null,
+                'ip_address' => request()?->ip(),
+                'user_agent' => request()?->userAgent() ?? 'system:AccountingService',
+                'lembaga_id' => app(LembagaResolver::class)->resolve($j->lembaga_id, $userId),
+            ]);
+
+            $j->details()->delete();
+            $j->delete();
+
+            return true;
+        });
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -416,13 +838,19 @@ class AccountingService
         foreach ($akuns as $coa) {
             $saldoAwal = $this->saldoAwal($coa, $tanggalDari);
             $mutasi = $this->mutasiPeriode($coa, $tanggalDari, $tanggalSampai);
-            $saldoAkhir = bcadd($saldoAwal, $mutasi['debit'], 2) - bcadd($mutasi['kredit'], 0, 2);
+            $saldoAkhir = $this->saldoAkhirNormal($coa, $saldoAwal, $mutasi);
 
             // For normal debit accounts: saldo_debit = saldoAwal + mutasiDebit - mutasiKredit
             // For normal credit accounts: saldo_kredit = saldoAwal + mutasiKredit - mutasiDebit
-            $saldoNormal = $coa->isDebitNormal()
-                ? ['tipe' => 'debit', 'nilai' => max(0, bcsub(bcadd($saldoAwal, $mutasi['debit'], 2), bcadd($mutasi['kredit'], 0, 2), 2))]
-                : ['tipe' => 'kredit', 'nilai' => max(0, bcsub(bcadd($saldoAwal, $mutasi['kredit'], 2), bcadd($mutasi['debit'], 0, 2), 2))];
+            //
+            // Saldo ditampilkan bertanda, TIDAK di-clamp ke nol. Saldo negatif
+            // berarti saldo berada di sisi berlawanan dengan sisi normal akun
+            // (mis. piutang usaha menjadi kredit karena overpayment) — itu
+            // gejala yang harus terlihat, bukan sesuatu yang disembunyikan
+            // dengan memaksa nilainya menjadi nol. Nilai absolut dan sisi
+            // aktual disediakan terpisah supaya presentation layer tidak
+            // perlu menebak.
+            $saldoNormal = $this->saldoNormalTerpisah($coa, $saldoAkhir);
 
             $result[] = [
                 'id' => $coa->id,
@@ -448,7 +876,9 @@ class AccountingService
     public function bukuBesarDetail(string $coaId, array $filters = []): ?array
     {
         $coa = Coa::find($coaId);
-        if (! $coa) return null;
+        if (! $coa) {
+            return null;
+        }
 
         $tahun = $filters['tahun'] ?? now()->year;
         $bulan = $filters['bulan'] ?? null;
@@ -498,13 +928,11 @@ class AccountingService
                 'sampai' => $tanggalSampai->toDateString(),
                 'tahun' => (int) $tahun,
                 'bulan' => $bulan ? (int) $bulan : null,
-            ],
+            ] + $this->periodeTutup->statusLaporan((int) $tahun, $bulan ? (int) $bulan : null),
             'saldo_awal' => round((float) $saldoAwal, 2),
             'total_debit' => round((float) $mutasi['debit'], 2),
             'total_kredit' => round((float) $mutasi['kredit'], 2),
-            'saldo_akhir' => $coa->isDebitNormal()
-                ? round(max(0, (float) bcsub(bcadd($saldoAwal, $mutasi['debit'], 2), bcadd($mutasi['kredit'], 0, 2), 2)), 2)
-                : round(max(0, (float) bcsub(bcadd($saldoAwal, $mutasi['kredit'], 2), bcadd($mutasi['debit'], 0, 2), 2)), 2),
+            'saldo_akhir' => $this->saldoAkhirNormal($coa, $saldoAwal, $mutasi),
             'details' => $details,
         ];
     }
@@ -591,7 +1019,7 @@ class AccountingService
                 'bulan' => $bulan ? (int) $bulan : null,
                 'dari' => $dariStr,
                 'sampai' => $sampaiStr,
-            ],
+            ] + $this->periodeTutup->statusLaporan($tahun, $bulan),
             'ringkasan' => [
                 'total_debit' => (float) $totalDebit,
                 'total_kredit' => (float) $totalKredit,
@@ -605,6 +1033,17 @@ class AccountingService
             'jumlah_kategori' => KategoriJurnal::where('is_aktif', true)->count(),
             'tanggal_snapshot' => $sampaiHitung->toDateString(),
         ];
+    }
+
+    /**
+     * Status tutup buku untuk satu periode — dipakai halaman buku besar dan
+     * daftar jurnal supaya pengguna tahu angka yang tampilannya sudah final.
+     *
+     * @return array{tertutup: bool, sebagian_tertutup: bool, jumlah_bulan_tertutup: int, jumlah_bulan: int}
+     */
+    public function statusPeriode(int $tahun, ?int $bulan = null): array
+    {
+        return $this->periodeTutup->statusLaporan($tahun, $bulan);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -629,7 +1068,53 @@ class AccountingService
         if ($coa->isDebitNormal()) {
             return bcsub($totalDebit, $totalKredit, 2);
         }
+
         return bcsub($totalKredit, $totalDebit, 2);
+    }
+
+    /**
+     * Sisi normal sebuah akun beserta saldo bertandanya.
+     *
+     * - `tipe`   : sisi normal akun (tidak berubah).
+     * - `nilai`  : saldo bertanda pada sisi normal. Negatif berarti saldo
+     *              berada di sisi berlawanan.
+     * - `sisi_aktual`: sisi tempat saldo sebenarnya berada.
+     */
+    private function saldoNormalTerpisah(Coa $coa, float $saldoAkhir): array
+    {
+        $sisiNormal = $coa->isDebitNormal() ? 'debit' : 'kredit';
+        $sisiAktual = $saldoAkhir < 0
+            ? ($sisiNormal === 'debit' ? 'kredit' : 'debit')
+            : $sisiNormal;
+
+        return [
+            'tipe' => $sisiNormal,
+            'nilai' => round((float) $saldoAkhir, 2),
+            'nilai_absoluta' => round(abs((float) $saldoAkhir), 2),
+            'sisi_aktual' => $sisiAktual,
+            'berlawanan_dengan_sisi_normal' => $saldoAkhir < 0,
+        ];
+    }
+
+    /**
+     * Saldo akhir sebuah akun pada sisi normalnya.
+     *
+     * Debit-normal: saldoAwal + mutasi debit − mutasi kredit.
+     * Kredit-normal: saldoAwal + mutasi kredit − mutasi debit.
+     *
+     * Nilai negatif berarti saldo berada di sisi berlawanan dengan sisi
+     * normal akun (mis. akun kas dengan saldo kredit) — bukan error.
+     * Rumus ini dipakai bersama oleh daftar buku besar dan detailnya
+     * sehingga keduanya tidak pernah menampilkan angka berbeda.
+     */
+    private function saldoAkhirNormal(Coa $coa, string $saldoAwal, array $mutasi): float
+    {
+        $debit = bcadd($saldoAwal, $mutasi['debit'], 2);
+        $kredit = bcadd($mutasi['kredit'], 0, 2);
+
+        return round((float) ($coa->isDebitNormal()
+            ? bcsub($debit, $kredit, 2)
+            : bcsub($kredit, $debit, 2)), 2);
     }
 
     private function mutasiPeriode(Coa $coa, Carbon $dari, Carbon $sampai): array
@@ -669,48 +1154,55 @@ class AccountingService
         if ($coa->isDebitNormal()) {
             return bcsub($totalDebit, $totalKredit, 2);
         }
+
         return bcsub($totalKredit, $totalDebit, 2);
     }
 
     /**
      * Akun kas & bank yang dipakai modul keuangan.
      *
-     * Konvensi COA: 1101 Kas, 1102-1104 Bank (sama dengan pilihan akun
-     * kas/bank pada jurnal settlement). Akun non-aktif tetap dihitung
-     * karena saldonya masih ada di buku besar.
+     * Klasifikasi tidak lagi memakai daftar kode global. Sumbernya
+     * {@see AkunKasService}: penunjuk eksplisit milik lembaga
+     * (`lembaga.default_bank_coa_id`) dan konvensi kode warisan yang
+     * **hanya** berlaku untuk akun milik lembaga itu sendiri. Setiap akun
+     * divalidasi kelayakannya (jenis aktiva lancar, kelompok debit) dan
+     * keterbatasan klasifikasinya dilaporkan pada laporan arus kas.
+     *
+     * Pencocokan nama (`LIKE 'kas%'` / `LIKE '%bank%'`) tetap tidak
+     * dipakai: akun non-kas yang namanya mengandung kata tersebut —
+     * misalnya "Kasbon Piutang" pada `aktiva_lancar` — akan ikut
+     * terhitung sebagai kas dan membuat arus kas salah.
+     *
+     * Akun non-aktif tetap dihitung karena saldonya masih ada di buku
+     * besar.
      */
-    private function akunKasBank(): Collection
+    public function akunKasBank(): Collection
     {
-        return Coa::query()
-            ->where('jenis', Coa::JENIS_AKTIVA_LANCAR)
-            ->where(function ($q) {
-                $q->whereIn('kode', self::KODE_KAS_BANK)
-                    ->orWhereRaw('LOWER(nama) LIKE ?', ['kas%'])
-                    ->orWhereRaw('LOWER(nama) LIKE ?', ['%bank%']);
-            })
-            ->get();
+        return $this->akunKas->akunKasBank(session('lembaga_id'));
     }
 
-    private function generateNomorJurnal(Carbon $tanggal, ?string $kategoriJenis = null): string
+    /**
+     * Keterbatasan klasifikasi kas/bank yang aktif untuk lembaga saat ini.
+     *
+     * @return array<int, string>
+     */
+    public function keterbatasanAkunKasBank(): array
     {
-        $prefix = $this->nomorPrefix($kategoriJenis);
-        $prefix .= sprintf('/%04d/%02d/', $tanggal->year, $tanggal->month);
-        $count = JurnalUmum::where('nomor', 'like', $prefix . '%')
-            ->count();
-        return $prefix . str_pad((string) ($count + 1), 4, '0', STR_PAD_LEFT);
+        return $this->akunKas->keterbatasan(session('lembaga_id'));
     }
 
-    private function nomorPrefix(?string $jenis): string
+    /**
+     * Asal klasifikasi kas/bank yang aktif untuk lembaga saat ini.
+     *
+     * dipakai laporan arus kas supaya sumber klasifikasinya terlihat:
+     * penunjuk eksplisit milik lembaga, konvensi kode warisan, atau tidak
+     * ada akun kas sama sekali.
+     *
+     * @return array{sumber: string, akun_eksplisit: array<int, string>, akun_warisan: array<int, string>, akun_ditolak: array<int, array{coa_id: string, kode: string, alasan: string}>}
+     */
+    public function sumberKlasifikasiKasBank(): array
     {
-        return match ($jenis) {
-            'bkm'        => 'BKM',
-            'bkk'        => 'BKK',
-            'kkm'        => 'KKM',
-            'kkk'        => 'KKK',
-            'pemasukan'  => 'JU-PM',
-            'pengeluaran'=> 'JU-PK',
-            default      => 'JU',
-        };
+        return $this->akunKas->sumberKlasifikasi(session('lembaga_id'));
     }
 
     private function presentJurnal(JurnalUmum $j, bool $withDetails = false): array

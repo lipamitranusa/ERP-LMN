@@ -23,7 +23,9 @@ function readRaw(key) {
 function writeRaw(key, value) {
   try {
     localStorage.setItem(key, value);
-  } catch {}
+  } catch {
+    // localStorage diblokir (mode privat) — preferensi tidak tersimpan.
+  }
 }
 
 /** Baca objek JSON dari localStorage; selalu balik objek (dict) kosong bila gagal. */
@@ -41,7 +43,9 @@ function readObject(key) {
 function writeObject(key, obj) {
   try {
     writeRaw(key, JSON.stringify(obj));
-  } catch {}
+  } catch {
+    // localStorage diblokir (mode privat) — preferensi tidak tersimpan.
+  }
 }
 
 // ─── Sidebar (desktop): collapse seluruh sidebar ─────────────────────────────

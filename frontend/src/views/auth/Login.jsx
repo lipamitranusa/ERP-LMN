@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LMNIcon } from "@/components/LMNIcon";
-import { writeJson } from "@/utils/storage";
+import { writeJson, notifyLembagaChanged } from "@/utils/storage";
 
 export default function Login() {
   const history = useHistory();
@@ -54,6 +54,7 @@ export default function Login() {
       if (data.lembaga_logo_url) {
         localStorage.setItem("lembaga_logo", data.lembaga_logo_url);
       }
+      notifyLembagaChanged();
       const tipeFaskes = data.user?.faskes?.jenis_faskes?.nama
         || data.user?.faskes?.tipe_faskes
         || "";
@@ -71,7 +72,7 @@ export default function Login() {
         history.push("/admin/rekomendasi");
       } else if (role === "Divisi SDM") {
         history.push("/admin/dashboard");
-      } else if (role === "Directeur/Keuangan") {
+      } else if (role === "Direktur/Keuangan") {
         history.push("/admin/piutang");
       } else {
         history.push("/admin/dashboard");

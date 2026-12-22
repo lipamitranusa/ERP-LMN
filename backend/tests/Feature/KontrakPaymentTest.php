@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\BuktiPembayaranController;
 use App\Models\AkunPengguna;
 use App\Models\BuktiPembayaran;
 use App\Models\Invoice;
@@ -10,31 +11,32 @@ use App\Models\Lembaga;
 use App\Models\Pks;
 use App\Models\RefundRequest;
 use App\Models\SiklusAkreditasi;
-use App\Models\SuratTugas;
 use App\Models\TenagaAhli;
 use App\Services\Payment\InvoicePaidCalculator;
-use Database\Seeders\DatabaseSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Fixtures\WorkflowFixtures;
 use Tests\TestCase;
 
 class KontrakPaymentTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WorkflowFixtures;
 
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('local');
-        $this->seed(DatabaseSeeder::class);
+        $this->seedWorkflowFixtures();
 
-        // FR-3.7: push demo surveior out of queue so test TA wins
-        $demoSurveior = TenagaAhli::where('nomor_induk_surveior', 'NS-0001')->first();
-        if ($demoSurveior) {
-            $demoSurveior->forceFill(['status_penugasan_saat_ini' => 'sedang_bertugas'])->save();
-        }
+        // FR-3.7: keluarkan seluruh tenaga ahli hasil seeder dari antrean
+        // supaya kandidat milik test adalah satu-satunya yang tersisa.
+        // Daftar nominal seeding lama (NS-0001, SRV-0002, ...) cepat usang.
+        $this->excludeSeededTenagaAhliFromQueue();
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
@@ -52,12 +54,13 @@ class KontrakPaymentTest extends TestCase
     private function actingAsKeuangan(): static
     {
         $user = AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail();
+
         return $this->actingAs($user, 'sanctum');
     }
 
     private function createSiklusLengkap(): SiklusAkreditasi
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskes = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes;
 
         return SiklusAkreditasi::create([
@@ -76,7 +79,7 @@ class KontrakPaymentTest extends TestCase
         return Pks::create([
             'id' => (string) Str::uuid(),
             'siklus_id' => $siklus->id,
-            'nomor_pks' => 'PKS/TEST/' . strtoupper(Str::random(6)),
+            'nomor_pks' => 'PKS/TEST/'.strtoupper(Str::random(6)),
             'dibuat_oleh' => AkunPengguna::where('email', 'admin@erp.local')->first()->id,
             'status' => Pks::STATUS_DISETUJUI,
             'tanggal_disetujui' => now()->toDateString(),
@@ -92,7 +95,7 @@ class KontrakPaymentTest extends TestCase
             'id' => (string) Str::uuid(),
             'pks_id' => optional($siklus->pks)->id ?? $this->createPksDisetujui($siklus)->id,
             'siklus_id' => $siklus->id,
-            'nomor_invoice' => 'INV/TEST/' . strtoupper(Str::random(6)),
+            'nomor_invoice' => 'INV/TEST/'.strtoupper(Str::random(6)),
             'dibuat_oleh' => AkunPengguna::where('email', 'admin@erp.local')->first()->id,
             'total_tagihan' => $total,
             'status' => $status,
@@ -117,7 +120,7 @@ class KontrakPaymentTest extends TestCase
 
     public function test_cannot_create_pks_if_documents_incomplete(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskes = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes;
         $siklus = SiklusAkreditasi::create([
             'id' => (string) Str::uuid(),
@@ -354,7 +357,7 @@ class KontrakPaymentTest extends TestCase
 
     public function test_surat_tugas_blocked_when_documents_incomplete(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskes = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes;
         $siklus = SiklusAkreditasi::create([
             'id' => (string) Str::uuid(),
@@ -466,9 +469,26 @@ class KontrakPaymentTest extends TestCase
         $refundId = $req->json('data.id');
 
         $this->assertNotNull($refundId, 'Refund should have been created.');
-        $this->actingAsKeuangan()
+
+        // Batch C.2B: eksekusi refund yang belum disetujui adalah konflik
+        // keadaan, bukan server error. Sebelumnya exception `\DomainException`
+        // tidak tertangani sehingga membalas 500; sekarang dilayani sebagai
+        // 409 dan **tidak** ada efek keuangan apa pun.
+        $jalankan = $this->actingAsKeuangan()
             ->postJson("/api/refund/{$refundId}/execute")
-            ->assertStatus(500);
+            ->assertStatus(409);
+
+        $this->assertDatabaseHas('refund_requests', [
+            'id' => $refundId,
+            'status' => RefundRequest::STATUS_REQUESTED,
+        ]);
+
+        $this->assertDatabaseMissing('ledger_entries', [
+            'invoice_id' => $invoice->id,
+            'tipe' => LedgerEntry::TIPE_REFUND,
+        ]);
+
+        $this->assertStringContainsString('approved', strtolower((string) $jalankan->json('message')));
     }
 
     public function test_refund_cannot_exceed_paid_amount(): void
@@ -483,5 +503,72 @@ class KontrakPaymentTest extends TestCase
                 'alasan' => 'Menguji batas refund yang valid',
             ])
             ->assertStatus(422);
+    }
+
+    public function test_s1_payment_guard_rejects_missing_relations_and_cross_tenant_evidence(): void
+    {
+        $invoice = $this->createInvoice($this->createSiklusLengkap());
+        $this->actingAsAdmin();
+        $bukti = BuktiPembayaran::create([
+            'invoice_id' => $invoice->id, 'submitted_by' => auth('sanctum')->id(), 'nominal' => 2000,
+            'metode' => BuktiPembayaran::METODE_TRANSFER, 'status_verifikasi' => BuktiPembayaran::STATUS_MENUNGGU,
+            'sumber' => BuktiPembayaran::SUMBER_MANUAL, 'tanggal_submit' => now(),
+        ]);
+        $journals = DB::table('jurnal_umum')->count();
+        $this->getJson('/api/bukti/'.$bukti->id)->assertOk();
+        $this->getJson('/api/bukti/'.Str::uuid())->assertNotFound();
+        $other = Lembaga::where('id', '!=', session('lembaga_id'))->firstOrFail();
+        foreach (['diterima', 'ditolak'] as $status) {
+            $this->postJson("/api/bukti/{$bukti->id}/verifikasi?lembaga_id={$other->id}", [
+                'status' => $status, 'alasan_penolakan' => 'QA',
+            ])->assertNotFound()->assertJsonMissing(['nominal' => $bukti->nominal]);
+        }
+        $this->withSession(['lembaga_id' => $invoice->siklus()->withoutGlobalScope('lembaga')->firstOrFail()->lembaga_id]);
+        foreach ([null, (clone $invoice)->setRelation('siklus', null)] as $relation) {
+            $bukti->setRelation('invoice', $relation);
+            try {
+                app(BuktiPembayaranController::class)->show($bukti);
+                $this->fail('Unavailable evidence should be rejected.');
+            } catch (HttpResponseException $exception) {
+                $this->assertSame(404, $exception->getResponse()->getStatusCode());
+                $this->assertSame(['message' => 'Bukti pembayaran tidak ditemukan.'], $exception->getResponse()->getData(true));
+            }
+        }
+        $this->assertDatabaseHas('bukti_pembayaran', ['id' => $bukti->id, 'status_verifikasi' => 'menunggu']);
+        $this->assertDatabaseCount('jurnal_umum', $journals);
+    }
+
+    public function test_s1_payment_guard_propagates_database_failure_and_denies_missing_context(): void
+    {
+        $admin = AkunPengguna::where('email', 'admin@erp.local')->firstOrFail();
+        $this->actingAs($admin, 'sanctum');
+        $controller = app(BuktiPembayaranController::class);
+        $bukti = new BuktiPembayaran(['invoice_id' => (string) Str::uuid()]);
+
+        // Controller dipanggil langsung, jadi middleware auth tidak pernah
+        // berjalan dan resolver request belum terikat user. Tanpa user,
+        // guard menolak lebih dulu (404) sebelum menyentuh relasi invoice —
+        // jalur galat database pun tidak akan pernah dieksekusi.
+        request()->setUserResolver(static fn () => $admin);
+
+        $admin->forceFill(['lembaga_id' => null]);
+        $active = session('lembaga_id');
+        session()->forget('lembaga_id');
+        try {
+            $controller->show($bukti);
+            $this->fail('Missing tenant must be denied.');
+        } catch (HttpResponseException $e) {
+            $this->assertSame(404, $e->getResponse()->getStatusCode());
+        }
+
+        session(['lembaga_id' => $active]);
+        $failure = new QueryException('mysql', 'select invoice', [], new \PDOException('QA read interrupted'));
+        DB::connection()->beforeExecuting(static function (string $sql) use ($failure) {
+            if (str_contains($sql, 'invoice')) {
+                throw $failure;
+            }
+        });
+        $this->expectExceptionObject($failure);
+        $controller->show($bukti);
     }
 }

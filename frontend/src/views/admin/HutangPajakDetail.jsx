@@ -168,11 +168,11 @@ export default function HutangPajakDetail() {
           <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             {[
               ["Jenis Pajak", data.jenis_pajak_label],
-              ["NPWP", <span className="font-mono">{data.nomor_pokok_wajib_pajak || "—"}</span>],
+              ["NPWP", <span key="npwp" className="font-mono">{data.nomor_pokok_wajib_pajak || "—"}</span>],
               ["Nama WP", data.nama_wajib_pajak || "—"],
-              ["No. Pembayaran Honor", <span className="font-mono">{data.nomor_pembayaran}</span>],
+              ["No. Pembayaran Honor", <span key="no-pembayaran" className="font-mono">{data.nomor_pembayaran}</span>],
               ["Tgl Pemotongan", formatDate(data.tanggal_pembayaran_honor)],
-              ["DPP (50% × bruto)", <span className="font-mono">{formatRp(data.dpp)}</span>],
+              ["DPP (50% × bruto)", <span key="dpp" className="font-mono">{formatRp(data.dpp)}</span>],
               ["Tarif Efektif", `${data.tarif_persen}%`],
               ["Jatuh Tempo", formatDate(data.tanggal_jatuh_tempo)],
               ["Dibuat oleh", data.dibuat_oleh || "—"],

@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
+import BatasPenugasan from "./BatasPenugasan";
+import { useAuth } from "@/hooks/useAuth";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +17,11 @@ async function handleDownload(path, filename) {
     if (!res.ok) {
       const text = await res.text();
       let msg = `HTTP ${res.status}`;
-      try { msg = JSON.parse(text).message || msg; } catch {}
+      try {
+        msg = JSON.parse(text).message || msg;
+      } catch {
+        // Respons bukan JSON — pakai pesan HTTP apa adanya.
+      }
       throw new Error(msg);
     }
     const blob = await res.blob();
@@ -45,7 +51,11 @@ async function handleView(path) {
     if (!res.ok) {
       const text = await res.text();
       let msg = `HTTP ${res.status}`;
-      try { msg = JSON.parse(text).message || msg; } catch {}
+      try {
+        msg = JSON.parse(text).message || msg;
+      } catch {
+        // Respons bukan JSON — pakai pesan HTTP apa adanya.
+      }
       throw new Error(msg);
     }
     const blob = await res.blob();
@@ -196,9 +206,11 @@ function LocalStatusBadge({ status }) {
 }
 
 function DetailModal({ group, histori, onClose, onReplaceOpen }) {
-  if (!group) return null;
+  // Hook harus dipanggil sebelum return kondisional apa pun (rules of hooks).
   // replaceIdx = index dalam tenaga_ahli_list yang sedang di-ganti.
   const [replaceIdx, setReplaceIdx] = useState(null);
+
+  if (!group) return null;
 
   const handleClose = () => { setReplaceIdx(null); onClose(); };
 
@@ -479,6 +491,7 @@ function DetailModal({ group, histori, onClose, onReplaceOpen }) {
 }
 
 export default function PenugasanList() {
+  const { can } = useAuth();
   const queryClient = useQueryClient();
   const [showModal, setShowModal] = useState(false);
   const [search, setSearch] = useState("");
@@ -705,6 +718,8 @@ export default function PenugasanList() {
           </Button>
         }
       />
+
+      {can("SDM & Siklus Penugasan", "Ubah") && <BatasPenugasan />}
 
       <div className="flex items-center gap-3">
         <div className="relative flex-1 max-w-sm">

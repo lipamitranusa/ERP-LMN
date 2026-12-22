@@ -57,7 +57,7 @@ class AccountingDashboardTest extends TestCase
 
         $jurnal = JurnalUmum::create([
             'id' => (string) Str::uuid(),
-            'nomor' => 'JU/TEST/' . Str::upper(Str::random(6)),
+            'nomor' => 'JU/TEST/'.Str::upper(Str::random(6)),
             'tanggal' => $tanggal,
             'keterangan' => $keterangan,
             'total_debit' => $totalDebit,
@@ -83,11 +83,29 @@ class AccountingDashboardTest extends TestCase
         return app(AccountingService::class)->dashboard();
     }
 
+    /**
+     * Tanggal jurnal di dalam periode berjalan yang dijamin sudah jatuh
+     * tempo.
+     *
+     * Dasbor sengaja tidak menghitung jurnal bertanggal masa depan di
+     * periode berjalan, jadi tanggal uji harus tidak pernah melewati
+     * hari ini. `startOfMonth()` memenuhi dua syarat itu: selalu di
+     * dalam periode berjalan dan tidak pernah di masa depan.
+     */
+    private function tanggalPeriodeBerjalan(): string
+    {
+        return now()->startOfMonth()->toDateString();
+    }
+
     private function dashboardFor(?int $tahun, ?int $bulan): array
     {
         $filters = [];
-        if ($tahun !== null) $filters['tahun'] = $tahun;
-        if ($bulan !== null) $filters['bulan'] = $bulan;
+        if ($tahun !== null) {
+            $filters['tahun'] = $tahun;
+        }
+        if ($bulan !== null) {
+            $filters['bulan'] = $bulan;
+        }
 
         return app(AccountingService::class)->dashboard($filters);
     }
@@ -100,7 +118,7 @@ class AccountingDashboardTest extends TestCase
         $piutang = $this->makeCoa('1105', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
         $utang = $this->makeCoa('2107', 'Utang Honor', Coa::JENIS_KEWAJIBAN_LANCAR, 'kredit');
 
-        $tanggal = now()->startOfMonth()->addDays(2)->toDateString();
+        $tanggal = $this->tanggalPeriodeBerjalan();
 
         // Dr Bank 5.000.000 / Cr Piutang 5.000.000
         $this->makeJurnal($tanggal, [
@@ -125,7 +143,7 @@ class AccountingDashboardTest extends TestCase
         $bank = $this->makeCoa('1102', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
         $piutang = $this->makeCoa('1105', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
 
-        $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), [
+        $this->makeJurnal($this->tanggalPeriodeBerjalan(), [
             ['coa' => $bank, 'debit' => 5_000_000],
             ['coa' => $piutang, 'kredit' => 5_000_000],
         ]);
@@ -141,7 +159,7 @@ class AccountingDashboardTest extends TestCase
         $bank = $this->makeCoa('1102', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
         $piutang = $this->makeCoa('1105', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
 
-        $tanggal = now()->startOfMonth()->addDays(2)->toDateString();
+        $tanggal = $this->tanggalPeriodeBerjalan();
         $this->makeJurnal($tanggal, [
             ['coa' => $bank, 'debit' => 5_000_000],
             ['coa' => $piutang, 'kredit' => 5_000_000],
@@ -164,7 +182,7 @@ class AccountingDashboardTest extends TestCase
         $pendapatan = $this->makeCoa('4001', 'Pendapatan Jasa Akreditasi', Coa::JENIS_PENDAPATAN, 'kredit');
         $beban = $this->makeCoa('5001', 'Beban Honor Surveior', Coa::JENIS_BEBAN);
 
-        $tanggal = now()->startOfMonth()->addDays(3)->toDateString();
+        $tanggal = $this->tanggalPeriodeBerjalan();
         $this->makeJurnal($tanggal, [
             ['coa' => $kas, 'debit' => 10_000_000],
             ['coa' => $pendapatan, 'kredit' => 10_000_000],
@@ -208,7 +226,7 @@ class AccountingDashboardTest extends TestCase
         $bank = $this->makeCoa('1102', 'Bank BCA', Coa::JENIS_AKTIVA_LANCAR);
         $piutang = $this->makeCoa('1105', 'Piutang Usaha', Coa::JENIS_AKTIVA_LANCAR);
 
-        $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), [
+        $this->makeJurnal($this->tanggalPeriodeBerjalan(), [
             ['coa' => $bank, 'debit' => 1_000_000],
             ['coa' => $piutang, 'kredit' => 1_000_000],
         ]);
@@ -237,7 +255,7 @@ class AccountingDashboardTest extends TestCase
         ]);
 
         session(['lembaga_id' => $lain->id]);
-        $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), [
+        $this->makeJurnal($this->tanggalPeriodeBerjalan(), [
             ['coa' => $bankLain, 'debit' => 7_000_000],
             ['coa' => $piutangLain, 'kredit' => 7_000_000],
         ]);
@@ -259,7 +277,7 @@ class AccountingDashboardTest extends TestCase
         $beban = $this->makeCoa('5001', 'Beban Honor Surveior', Coa::JENIS_BEBAN);
 
         // Jurnal di bulan berjalan (mis. Oktober 2026)
-        $bulanIni = now()->startOfMonth()->addDay()->toDateString();
+        $bulanIni = $this->tanggalPeriodeBerjalan();
         $this->makeJurnal($bulanIni, [
             ['coa' => $kas, 'debit' => 10_000_000],
             ['coa' => $pendapatan, 'kredit' => 10_000_000],
@@ -296,7 +314,7 @@ class AccountingDashboardTest extends TestCase
         $kas = $this->makeCoa('1101', 'Kas', Coa::JENIS_AKTIVA_LANCAR);
         $pendapatan = $this->makeCoa('4001', 'Pendapatan Jasa Akreditasi', Coa::JENIS_PENDAPATAN, 'kredit');
 
-        $this->makeJurnal(now()->startOfMonth()->addDay()->toDateString(), [
+        $this->makeJurnal($this->tanggalPeriodeBerjalan(), [
             ['coa' => $kas, 'debit' => 7_000_000],
             ['coa' => $pendapatan, 'kredit' => 7_000_000],
         ]);

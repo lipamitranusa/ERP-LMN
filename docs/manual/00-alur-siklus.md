@@ -116,7 +116,7 @@ portal Faskes, dan Faskes bebas mengajukan akreditasi baru.
 | Tahap | Yang dikerjakan Faskes | Yang dikerjakan internal |
 |-------|------------------------|---------------------------|
 | 1 — Pendaftaran | Mengisi formulir, mengunggah dokumen | — |
-| 2 — Validasi | Menunggu, bila perlu memperbaiki dokumen | Validasi checklist,[Pendaftaran](02-operasional.md#22-pendaftaran) |
+| 2 — Validasi | Menunggu, bila perlu memperbaiki dokumen | Validasi checklist, [Pendaftaran](02-operasional.md#22-pendaftaran) |
 | 3 — Kontrak | Menandatangani PKS | [Kontrak & Invoicing](02-operasional.md#23-kontrak--invoicing) |
 | 4 — Pembayaran | Membayar invoice | [Verifikasi Pembayaran](02-operasional.md#24-verifikasi-pembayaran), [Dasbor Piutang](05-keuangan.md#51-dasbor-piutang) |
 | 5 — Survei | Menunggu hasil survei | [Penugasan](02-operasional.md#26-penugasan), [Penugasan Saya](03-surveior.md#31-penugasan-saya) |

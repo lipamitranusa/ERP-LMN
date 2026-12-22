@@ -8,36 +8,34 @@ use App\Models\LaporanVerifikasi;
 use App\Models\Lembaga;
 use App\Models\NotifikasiTagihan;
 use App\Models\Penugasan;
+use App\Models\Role;
 use App\Models\SiklusAkreditasi;
 use App\Models\TenagaAhli;
 use App\Models\VerifikasiItem;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Tests\Fixtures\WorkflowFixtures;
 use Tests\TestCase;
 
 class VerifikasiAcceptanceTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WorkflowFixtures;
 
     private ?string $testVerifikatorId = null;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(DatabaseSeeder::class);
+        $this->seedWorkflowFixtures();
 
-        // FR-3.7: exclude demo TA from queue selection
-        $demoSurveior = TenagaAhli::where('nomor_induk_surveior', 'NS-0001')->first();
-        if ($demoSurveior) {
-            $demoSurveior->forceFill(['status_penugasan_saat_ini' => 'sedang_bertugas'])->save();
-        }
-        $demoVerifikator = TenagaAhli::where('nomor_induk_surveior', 'NS-0002')->first();
-        if ($demoVerifikator) {
-            \App\Models\HistoriAntrianPenugasan::where('tenaga_ahli_id', $demoVerifikator->id)
-                ->where('peran', 'verifikator')
-                ->update(['nomor_urut' => 999]);
-        }
+        // FR-3.7: keluarkan seluruh tenaga ahli hasil seeder dari antrean
+        // supaya kandidat milik test adalah satu-satunya yang tersisa.
+        // Daftar nominal seeding lama (NS-0001, SRV-0002, ...) cepat usang.
+        $this->excludeSeededTenagaAhliFromQueue();
     }
 
     private function actingAsAdmin(): static
@@ -48,12 +46,13 @@ class VerifikasiAcceptanceTest extends TestCase
     private function actingAsVerifikator(): static
     {
         $user = AkunPengguna::where('tenaga_ahli_id', $this->testVerifikatorId)->firstOrFail();
+
         return $this->actingAs($user, 'sanctum');
     }
 
     private function createSiklusWithSurveyReport(): array
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesUser = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first();
         $faskes = $faskesUser->faskes;
 
@@ -112,11 +111,11 @@ class VerifikasiAcceptanceTest extends TestCase
         ]);
 
         // Link verifikator account (create manually since verifikator@demo.local is not in AkunPenggunaSeeder)
-        $verifRole = \App\Models\Role::where('nama_role', 'Verifikator')->first();
+        $verifRole = Role::where('nama_role', 'Verifikator')->first();
         $verifUser = AkunPengguna::create([
-            'id' => (string) \Illuminate\Support\Str::uuid(),
-            'email' => 'verif-test-' . $verifikator->id . '@test.local',
-            'password_hash' => \Illuminate\Support\Facades\Hash::make('password'),
+            'id' => (string) Str::uuid(),
+            'email' => 'verif-test-'.$verifikator->id.'@test.local',
+            'password_hash' => Hash::make('password'),
             'role_id' => $verifRole?->id,
             'nama' => 'Verifikator Test',
             'tenaga_ahli_id' => $verifikator->id,
@@ -315,10 +314,10 @@ class VerifikasiAcceptanceTest extends TestCase
             'nilai_sesuai' => false,
             'catatan' => 'Attempted change after final',
         ])->assertStatus(422)
-          ->assertJsonPath('message', 'Verifikasi sudah final, tidak dapat diubah.');
+            ->assertJsonPath('message', 'Verifikasi sudah final, tidak dapat diubah.');
     }
 
-    public function test_ac4_final_creates_notifikasi_tagihan_for_keuangan(): void
+    public function test_ac4_notifikasi_tagihan_keuangan_dibuat_setelah_rekomendasi_disetujui(): void
     {
         $data = $this->createSiklusWithSurveyReport();
         $lv = $data['lv'];
@@ -336,17 +335,29 @@ class VerifikasiAcceptanceTest extends TestCase
             ]);
         }
 
-        $this->actingAsVerifikator()->postJson("/api/verifikasi/{$lv->id}/final", []);
+        $this->actingAsVerifikator()->postJson("/api/verifikasi/{$lv->id}/final", [])->assertOk();
+
+        // Kontrak aplikasi: AP honor dan notifikasi tagihan ditunda sampai
+        // rekomendator menyetujui (LedgerService::triggerHonorSetelahRekomendasi).
+        $this->assertNull(
+            NotifikasiTagihan::where('penugasan_id', $verifikasiAssignment->id)->first(),
+            'NotifikasiTagihan tidak boleh dibuat sebelum rekomendasi disetujui.',
+        );
+
+        $reksa = $this->makeDefaultReksa();
+        $this->actingAs($reksa, 'sanctum')
+            ->postJson("/api/rekomendasi/{$lv->id}/setujui", [])
+            ->assertOk();
 
         $notifikasi = NotifikasiTagihan::where('penugasan_id', $verifikasiAssignment->id)->first();
 
-        $this->assertNotNull($notifikasi, 'NotifikasiTagihan should be created');
+        $this->assertNotNull($notifikasi, 'NotifikasiTagihan harus dibuat setelah rekomendasi disetujui');
         $this->assertEquals('honor_verifikator', $notifikasi->jenis);
         $this->assertEquals('menunggu', $notifikasi->status);
         $this->assertEquals($data['siklus']->id, $notifikasi->siklus_id);
-        $this->assertArrayHasKey('verifikator_nama', $notifikasi->detail);
-        $this->assertArrayHasKey('finalized_by', $notifikasi->detail);
-        $this->assertArrayHasKey('jumlah_item', $notifikasi->detail);
+        $this->assertArrayHasKey('rekomendator_nama', $notifikasi->detail);
+        $this->assertArrayHasKey('disetujui_pada', $notifikasi->detail);
+        $this->assertArrayHasKey('jumlah_ta', $notifikasi->detail);
     }
 
     public function test_ac4_final_updates_penugasan_to_selesai(): void
@@ -457,16 +468,74 @@ class VerifikasiAcceptanceTest extends TestCase
             'nilai_final' => 'MK',
         ]);
 
-        $this->actingAsVerifikator()->postJson("/api/verifikasi/{$lv->id}/final", []);
+        $this->actingAsVerifikator()->postJson("/api/verifikasi/{$lv->id}/final", [])->assertOk();
+
+        $reksa = $this->makeDefaultReksa();
+        $this->actingAs($reksa, 'sanctum')
+            ->postJson("/api/rekomendasi/{$lv->id}/setujui", [])
+            ->assertOk();
 
         $notifikasi = NotifikasiTagihan::where('penugasan_id', $data['verifikasi_assignment']->id)->first();
 
+        $this->assertNotNull($notifikasi);
         $detail = $notifikasi->detail;
-        $this->assertArrayHasKey('verifikator_id', $detail);
-        $this->assertArrayHasKey('verifikator_nama', $detail);
+        $this->assertArrayHasKey('rekomendator_id', $detail);
+        $this->assertArrayHasKey('rekomendator_nama', $detail);
         $this->assertArrayHasKey('siklus_id', $detail);
-        $this->assertArrayHasKey('jumlah_item', $detail);
-        $this->assertArrayHasKey('finalized_by', $detail);
-        $this->assertArrayHasKey('finalized_at', $detail);
+        $this->assertArrayHasKey('jumlah_ta', $detail);
+        $this->assertArrayHasKey('disetujui_pada', $detail);
+        $this->assertEquals($reksa->tenaga_ahli_id, $detail['rekomendator_id']);
+        $this->assertEquals($data['siklus']->id, $detail['siklus_id']);
+    }
+
+    public function test_s1_invalid_verification_assignment_has_no_side_effects(): void
+    {
+        $data = $this->createSiklusWithSurveyReport();
+        $lv = $data['lv'];
+        $assignment = $data['verifikasi_assignment'];
+        $original = $data['siklus']->status;
+        $counts = [];
+        foreach (['notifikasi_tagihan', 'ledger_entries', 'jurnal_umum'] as $table) {
+            $counts[$table] = DB::table($table)->count();
+        }
+        $this->actingAsVerifikator();
+        $assignment->update(['status' => Penugasan::STATUS_DIBATALKAN]);
+        $this->postJson("/api/verifikasi/{$lv->id}/final")->assertUnprocessable();
+        $assignment->update(['status' => Penugasan::STATUS_MENUNGGU]);
+        $other = TenagaAhli::where('id', '!=', $assignment->tenaga_ahli_id)->firstOrFail();
+        $assignment->update(['tenaga_ahli_id' => $other->id]);
+        $this->postJson("/api/verifikasi/{$lv->id}/final")->assertForbidden();
+        $foreignTenant = Lembaga::where('id', '!=', session('lembaga_id'))->firstOrFail();
+        $other->forceFill(['lembaga_id' => $foreignTenant->id])->save();
+        $this->postJson("/api/verifikasi/{$lv->id}/final")->assertNotFound();
+        Penugasan::addGlobalScope('s1_invisible_assignment', fn ($q) => $q->where('penugasan.id', '!=', $assignment->id));
+        $this->postJson("/api/verifikasi/{$lv->id}/final")->assertNotFound();
+        $this->assertTrue($lv->fresh()->isDraft());
+        $this->assertSame($original, $data['siklus']->fresh()->status);
+        $this->assertNull($lv->fresh()->finalized_at);
+        foreach ($counts as $table => $count) {
+            $this->assertDatabaseCount($table, $count);
+        }
+        Http::assertNothingSent();
+        Mail::assertNothingSent();
+    }
+
+    public function test_s1_late_cycle_failure_rolls_back_report_and_assignment(): void
+    {
+        $data = $this->createSiklusWithSurveyReport();
+        $lv = $data['lv'];
+        $error = new \RuntimeException('QA cycle write interrupted');
+        SiklusAkreditasi::updating(static fn () => throw $error);
+        $this->withoutExceptionHandling();
+        try {
+            $this->actingAsVerifikator()->postJson("/api/verifikasi/{$lv->id}/final");
+            $this->fail('Cycle failure should propagate.');
+        } catch (\RuntimeException $caught) {
+            $this->assertSame($error, $caught);
+        }
+        $this->assertTrue($lv->fresh()->isDraft());
+        $this->assertNull($lv->fresh()->finalized_at);
+        $this->assertSame(Penugasan::STATUS_MENUNGGU, $data['verifikasi_assignment']->fresh()->status);
+        $this->assertDatabaseMissing('audit_trail', ['target_id' => $lv->id, 'aksi' => 'verifikasi.final']);
     }
 }

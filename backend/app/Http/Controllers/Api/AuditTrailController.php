@@ -11,7 +11,20 @@ class AuditTrailController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
+        // Jejak audit dibatasi pada lembaga aktif. Tanpa filter ini, akun
+        // berprivilege "Pengaturan Hak Akses,Lihat" pada satu lembaga bisa
+        // membaca jejak audit lembaga lain — kebocoran lintas tenant.
+        $lembagaId = session('lembaga_id') ?? $request->user()?->lembaga_id;
+
         $query = AuditTrail::query()->orderByDesc('created_at');
+
+        if (! $lembagaId) {
+            // Fail-closed: tanpa lemma yang bisa dibuktikan, tidak ada baris
+            // yang boleh dikembalikan.
+            $query->whereRaw('1 = 0');
+        } else {
+            $query->where('lembaga_id', $lembagaId);
+        }
 
         if ($request->filled('aksi')) {
             $query->where('aksi', $request->string('aksi'));

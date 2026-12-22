@@ -3,18 +3,20 @@
 namespace Tests\Feature;
 
 use App\Models\AkunPengguna;
-use App\Models\Lembaga;
 use App\Models\Laporan;
 use App\Models\LaporanVerifikasi;
 use App\Models\LedgerEntry;
-use App\Models\Penugasan;
+use App\Models\Lembaga;
 use App\Models\PembayaranHonor;
+use App\Models\PembayaranHonorDetail;
+use App\Models\Penugasan;
 use App\Models\SiklusAkreditasi;
 use App\Models\TenagaAhli;
 use App\Services\Keuangan\ApHonorService;
 use App\Services\Keuangan\LedgerService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -37,6 +39,14 @@ class ApHonorPaymentTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+
+        // Tenant context wajib. Tanpa session lemma, model yang dibuat test
+        // tidak punya lemma_id, lalu relation-nya (penerima, daftar pembayaran)
+        // tidak terlihat oleh global scope saat endpoint dipanggil.
+        session([
+            'lembaga_id' => AkunPengguna::where('email', 'keuangan@lembaga.local')
+                ->firstOrFail()->lembaga_id,
+        ]);
     }
 
     private function actingAsKeuangan(): static
@@ -57,8 +67,8 @@ class ApHonorPaymentTest extends TestCase
     private function createHonorOutstanding(): LedgerEntry
     {
         $user = AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail();
-        $lembaga = Lembaga::find($user->lembaga_id) ?? Lembaga::first();
-        $faskes = AkunPengguna::whereNotNull('faskes_id')->first()?->faskes;
+        $lembaga = Lembaga::findOrFail($user->lembaga_id);
+        $faskes = AkunPengguna::whereNotNull('faskes_id')->firstOrFail()->faskes;
 
         $siklus = SiklusAkreditasi::create([
             'id' => (string) Str::uuid(),
@@ -71,7 +81,7 @@ class ApHonorPaymentTest extends TestCase
 
         $surveior = TenagaAhli::create([
             'id' => (string) Str::uuid(),
-            'nomor_induk_surveior' => 'NIS-AP-' . strtoupper(Str::random(5)),
+            'nomor_induk_surveior' => 'NIS-AP-'.strtoupper(Str::random(5)),
             'nama' => 'Surveior AP Honor',
             'peran' => 'surveior',
             'status_aktif' => 'Aktif',
@@ -136,7 +146,8 @@ class ApHonorPaymentTest extends TestCase
         $this->assertNotNull($row, 'Pembayaran draft harus muncul di daftar riwayat.');
         $this->assertTrue($row['konsisten'], 'Total header harus sama dengan jumlah line item.');
         $this->assertEquals((float) $pembayaran->total_nominal, (float) $row['total_detail']);
-        $this->assertNotNull($row['dibatalkan_oleh'] ?? null);
+        $this->assertArrayHasKey('dibatalkan_oleh', $row, 'Payload pembayaran harus memuat field validasi dibatalkan_oleh.');
+        $this->assertNull($row['dibatalkan_oleh'], 'Pembayaran draft belum dibatalkan, jadi dibatalkan_oleh harus kosong.');
     }
 
     public function test_detail_pembayaran_mengembalikan_data_dan_line_item(): void
@@ -301,5 +312,60 @@ class ApHonorPaymentTest extends TestCase
             ->assertStatus(422);
 
         $this->assertStringContainsString('pembayaran lain', $res->json('message'));
+    }
+
+    public function test_s1_missing_recipient_preserves_outstanding_and_rejects_entire_payment(): void
+    {
+        $valid = $this->createHonorOutstanding();
+        $missing = $this->createHonorOutstanding();
+        $missing->update(['penerima_tenaga_ahli_id' => null]);
+        $before = DB::table('pembayaran_honor')->count();
+        $journals = DB::table('jurnal_umum')->count();
+        $rows = $this->actingAsKeuangan()->getJson('/api/keuangan/ap-honor/outstanding')->assertOk()->json('data.entries');
+        $row = collect($rows)->firstWhere('id', $missing->id);
+        $this->assertNotNull($row);
+        $this->assertNull($row['penerima']);
+        $this->assertNull($row['penerima_key']);
+        $this->postJson('/api/keuangan/ap-honor/payments', [
+            'ledger_entry_ids' => [$valid->id, $missing->id], 'metode' => PembayaranHonor::METODE_TRANSFER,
+        ])->assertUnprocessable();
+        $this->assertDatabaseCount('pembayaran_honor', $before);
+        $this->assertDatabaseCount('jurnal_umum', $journals);
+        foreach ([$valid, $missing] as $entry) {
+            $this->assertDatabaseMissing('pembayaran_honor_detail', ['ledger_entry_id' => $entry->id]);
+            $this->assertTrue($entry->fresh()->isBelumDibayar());
+        }
+    }
+
+    public function test_s1_cross_tenant_recipient_is_hidden_and_draft_cannot_be_approved(): void
+    {
+        $entry = $this->createHonorOutstanding();
+        $payment = $this->createDraftPayment($entry);
+        $other = Lembaga::where('id', '!=', session('lembaga_id'))->firstOrFail();
+        $entry->penerima()->update(['lembaga_id' => $other->id]);
+        $path = '/api/keuangan/ap-honor/payments/'.$payment->id;
+        $this->actingAsKeuangan()->getJson($path)->assertOk()->assertJsonPath('data.details.0.penerima', null);
+        $this->postJson($path.'/approve')->assertUnprocessable();
+        $this->assertSame(PembayaranHonor::STATUS_DRAFT, $payment->fresh()->status);
+        $this->assertTrue($entry->fresh()->isBelumDibayar());
+    }
+
+    public function test_s1_payment_detail_failure_rolls_back_header_and_leaves_honor_payable(): void
+    {
+        $entry = $this->createHonorOutstanding();
+        $headers = DB::table('pembayaran_honor')->count();
+        $journals = DB::table('jurnal_umum')->count();
+        $fault = new \RuntimeException('QA detail insert interrupted');
+        PembayaranHonorDetail::creating(static fn () => throw $fault);
+        try {
+            $this->createDraftPayment($entry);
+            $this->fail('The detail insert must propagate its failure.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame($fault, $e);
+        }
+        $this->assertDatabaseCount('pembayaran_honor', $headers);
+        $this->assertDatabaseCount('jurnal_umum', $journals);
+        $this->assertDatabaseMissing('pembayaran_honor_detail', ['ledger_entry_id' => $entry->id]);
+        $this->assertTrue($entry->fresh()->isBelumDibayar());
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Services\Keuangan\TaxProvenanceResolver;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -81,20 +82,38 @@ class LembagaResolver
         );
     }
 
-    /** Hutang pajak → pembayaran honor (atau akun pembuat) → lemma. */
+    /**
+     * Hutang pajak → tenant pemilik kewajibannya.
+     *
+     * Ownership dibuktikan dari sumber kewajiban itu sendiri: kolom
+     * `lembaga_id` eksplisit, atau — untuk baris legacy — relasi akrual
+     * (ledger entry → siklus) atau relasi pembayaran honor. Konflik
+     * antar sumber menghasilkan `null` (fail-closed).
+     *
+     * Tidak ada fallback ke akun pembuat: identitas aktor bukan bukti
+     * kepemilikan tenant.
+     */
     public function fromHutangPajak(?string $hutangId): ?string
     {
         if (! $hutangId) {
             return null;
         }
 
-        $hutang = DB::table('hutang_pajak')->where('id', $hutangId)->first();
-        if (! $hutang) {
+        return app(TaxProvenanceResolver::class)->resolve($hutangId)['tenant_id'];
+    }
+
+    /** Ledger entry → siklus → lemma. */
+    public function fromLedgerEntryId(?string $ledgerEntryId): ?string
+    {
+        if (! $ledgerEntryId) {
             return null;
         }
 
-        return $this->fromPembayaranHonor($hutang->pembayaran_honor_id)
-            ?? $this->fromAkunPengguna($hutang->dibuat_oleh);
+        $siklusId = DB::table('ledger_entries')
+            ->where('id', $ledgerEntryId)
+            ->value('siklus_id');
+
+        return $this->fromSiklus($siklusId);
     }
 
     /** Jurnal umum sudah membawa kolom lemma_id sendiri. */

@@ -8,10 +8,11 @@ use App\Models\Coa;
 use App\Models\HutangPajak;
 use App\Models\Invoice;
 use App\Models\JurnalUmum;
-use App\Models\Lembaga;
 use App\Models\LedgerEntry;
+use App\Models\Lembaga;
 use App\Models\PembayaranHonor;
 use App\Services\Keuangan\AccrualJournalService;
+use App\Services\Keuangan\AkunKasService;
 use App\Services\Keuangan\SettlementJournalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,6 +33,7 @@ class SettlementJournalController extends Controller
     public function __construct(
         private SettlementJournalService $svc,
         private AccrualJournalService $accrual,
+        private AkunKasService $akunKas,
     ) {}
 
     /**
@@ -159,35 +161,53 @@ class SettlementJournalController extends Controller
 
         if ($refType && $refId) {
             $result = $this->rebuildOne($refType, $refId, $request->user()?->id);
-            if ($result['success']) $created++; else $skipped++;
-            if (! empty($result['error'])) $errors[] = $result;
+            if ($result['success']) {
+                $created++;
+            } else {
+                $skipped++;
+            }
+            if (! empty($result['error'])) {
+                $errors[] = $result;
+            }
         } elseif ($scope === 'all' || ! $scope) {
             // Rebuild AR — bukti_pembayaran diterima
             $buktiList = BuktiPembayaran::where('status_verifikasi', BuktiPembayaran::STATUS_DITERIMA)->get();
 
             foreach ($buktiList as $bukti) {
                 $r = $this->rebuildOne(SettlementJournalService::REF_PIUTANG_SETTLEMENT, $bukti->id, $request->user()?->id);
-                if ($r['success'] && $r['created']) $created++;
-                elseif ($r['success']) $skipped++;
-                else $errors[] = $r;
+                if ($r['success'] && $r['created']) {
+                    $created++;
+                } elseif ($r['success']) {
+                    $skipped++;
+                } else {
+                    $errors[] = $r;
+                }
             }
 
             // Rebuild AP Honor — pembayaran_honor disetujui
             $pembayaranList = PembayaranHonor::where('status', PembayaranHonor::STATUS_DISETUJUI)->get();
             foreach ($pembayaranList as $p) {
                 $r = $this->rebuildOne(SettlementJournalService::REF_AP_HONOR_SETTLEMENT, $p->id, $request->user()?->id);
-                if ($r['success'] && $r['created']) $created++;
-                elseif ($r['success']) $skipped++;
-                else $errors[] = $r;
+                if ($r['success'] && $r['created']) {
+                    $created++;
+                } elseif ($r['success']) {
+                    $skipped++;
+                } else {
+                    $errors[] = $r;
+                }
             }
 
             // Rebuild AP Pajak — hutang_pajak dibayar
             $hutangList = HutangPajak::where('status', HutangPajak::STATUS_DIBAYAR)->get();
             foreach ($hutangList as $h) {
                 $r = $this->rebuildOne(SettlementJournalService::REF_AP_PAJAK_SETTLEMENT, $h->id, $request->user()?->id);
-                if ($r['success'] && $r['created']) $created++;
-                elseif ($r['success']) $skipped++;
-                else $errors[] = $r;
+                if ($r['success'] && $r['created']) {
+                    $created++;
+                } elseif ($r['success']) {
+                    $skipped++;
+                } else {
+                    $errors[] = $r;
+                }
             }
 
             // Rebuild jurnal akrual — pengakuan pendapatan & beban honor
@@ -218,9 +238,14 @@ class SettlementJournalController extends Controller
      * POST /api/keuangan/settlement/bank-masuk
      * Buat Jurnal Bank Masuk untuk AR yang sudah dibayarkan.
      *
-     * Body: { invoice_id, bukti_id? }
-     *   - invoice_id : invoice AR yang pembayaran sudah diterima
-     *   - bukti_id   : (opsional) batasi hanya ke satu bukti pembayaran
+     * Body: { invoice_id, bukti_id?, bank_coa_id?, tanggal_transaksi? }
+     *   - invoice_id      : invoice AR yang pembayaran sudah diterima
+     *   - bukti_id        : (opsional) batasi hanya ke satu bukti pembayaran
+     *   - bank_coa_id     : (opsional) akun kas/bank yang dipakai
+     *   - tanggal_transaksi: (opsional) tanggal transaksi bank yang
+     *     terverifikasi dari rekening koran — dipakai sebagai tanggal
+     *     akuntansi jurnal (ADR-15). Wajib disertai bukti_id, karena
+     *     tanggal itu menempel pada satu bukti pembayaran.
      *
      * Jurnal yang dihasilkan (prinsip double-entry):
      *   Dr. Kas/Bank (akun bank default lembaga)
@@ -235,6 +260,7 @@ class SettlementJournalController extends Controller
             'invoice_id' => 'required|uuid',
             'bukti_id' => 'nullable|uuid',
             'bank_coa_id' => 'nullable|uuid',
+            'tanggal_transaksi' => 'nullable|date',
         ]);
 
         $invoice = Invoice::with('siklus')->find($data['invoice_id']);
@@ -249,6 +275,14 @@ class SettlementJournalController extends Controller
         }
 
         $buktiId = $data['bukti_id'] ?? null;
+        $tanggalTransaksi = $data['tanggal_transaksi'] ?? null;
+
+        if ($tanggalTransaksi !== null && $buktiId === null) {
+            return response()->json([
+                'message' => 'Tanggal transaksi bank harus disertai bukti pembayaran yang ditunjuk.',
+            ], 422);
+        }
+
         if ($buktiId) {
             $bukti = $invoice->buktiPembayaran()->where('id', $buktiId)->first();
             if (! $bukti) {
@@ -266,13 +300,14 @@ class SettlementJournalController extends Controller
             bankCoaId: $data['bank_coa_id'] ?? null,
             userId: $request->user()?->id,
             buktiId: $buktiId,
+            tanggalTransaksi: $tanggalTransaksi,
         );
 
         $jurnalPayload = collect($result['created'])->map(fn (JurnalUmum $j) => $this->presentJurnal($j->load(['details.coa', 'kategori'])))->values();
 
         if (! empty($result['errors']) && empty($result['created'])) {
             return response()->json([
-                'message' => 'Jurnal bank masuk gagal dibuat: ' . ($result['errors'][0]['error'] ?? 'Unknown error'),
+                'message' => 'Jurnal bank masuk gagal dibuat: '.($result['errors'][0]['error'] ?? 'Unknown error'),
                 'data' => ['created' => [], 'errors' => $result['errors']],
             ], 422);
         }
@@ -298,7 +333,7 @@ class SettlementJournalController extends Controller
                 'jurnal' => $existing ? $this->presentJurnal($existing->load(['details.coa', 'kategori'])) : null,
             ],
             'message' => count($jurnalPayload) > 0
-                ? count($jurnalPayload) . ' jurnal bank masuk berhasil dibuat.'
+                ? count($jurnalPayload).' jurnal bank masuk berhasil dibuat.'
                 : 'Jurnal bank masuk sudah ada untuk seluruh pembayaran pada invoice ini.',
         ]);
     }
@@ -357,7 +392,7 @@ class SettlementJournalController extends Controller
 
         if (! empty($result['errors']) && empty($result['created'])) {
             return response()->json([
-                'message' => 'Jurnal bank keluar gagal dibuat: ' . ($result['errors'][0]['error'] ?? 'Unknown error'),
+                'message' => 'Jurnal bank keluar gagal dibuat: '.($result['errors'][0]['error'] ?? 'Unknown error'),
                 'data' => ['created' => [], 'errors' => $result['errors']],
             ], 422);
         }
@@ -442,7 +477,7 @@ class SettlementJournalController extends Controller
 
         if (! empty($result['errors']) && $jurnalPayload->isEmpty()) {
             return response()->json([
-                'message' => 'Jurnal bank keluar gagal dibuat: ' . ($result['errors'][0]['error'] ?? 'Unknown error'),
+                'message' => 'Jurnal bank keluar gagal dibuat: '.($result['errors'][0]['error'] ?? 'Unknown error'),
                 'data' => ['created' => [], 'errors' => $result['errors']],
             ], 422);
         }
@@ -485,12 +520,13 @@ class SettlementJournalController extends Controller
             ? Coa::withoutGlobalScope('lembaga')->find($lembaga->default_bank_coa_id)
             : null;
 
-        // Tampilkan juga opsi COA kas/bank yang tersedia
-        $bankOptions = Coa::whereIn('jenis', [Coa::JENIS_AKTIVA_LANCAR])
+        // Tampilkan juga opsi COA kas/bank yang tersedia. Daftarnya berasal
+        // dari resolver kas/bank yang sama dengan laporan arus kas, jadi
+        // tidak ada lagi daftar kode terpisah di dua tempat.
+        $bankOptions = $this->akunKas->akunKasBank($lembaga?->id)
             ->where('is_aktif', true)
-            ->whereIn('kode', ['1101', '1102', '1103', '1104'])
             ->orderBy('kode')
-            ->get(['id', 'kode', 'nama']);
+            ->values();
 
         return response()->json([
             'data' => [
@@ -553,6 +589,7 @@ class SettlementJournalController extends Controller
         foreach ($invoiceList as $invoice) {
             if ($this->accrual->sudahAdaJurnalPendapatan($invoice)) {
                 $skipped++;
+
                 continue;
             }
             try {
@@ -575,6 +612,7 @@ class SettlementJournalController extends Controller
         foreach ($entryList as $entry) {
             if ($this->accrual->sudahAdaJurnalBebanHonor($entry)) {
                 $skipped++;
+
                 continue;
             }
             try {
@@ -596,6 +634,7 @@ class SettlementJournalController extends Controller
             }
             if ($this->accrual->sudahAdaJurnalPembalikPendapatan($invoice)) {
                 $skipped++;
+
                 continue;
             }
             try {
@@ -625,6 +664,7 @@ class SettlementJournalController extends Controller
                         return ['success' => false, 'error' => 'Bukti tidak ditemukan atau belum diterima.', 'ref_type' => $refType, 'ref_id' => $refId];
                     }
                     $this->svc->recordArSettlement($bukti, null, $userId);
+
                     return ['success' => true, 'created' => true, 'ref_type' => $refType, 'ref_id' => $refId];
 
                 case SettlementJournalService::REF_AP_HONOR_SETTLEMENT:
@@ -633,6 +673,7 @@ class SettlementJournalController extends Controller
                         return ['success' => false, 'error' => 'Pembayaran tidak ditemukan atau belum disetujui.', 'ref_type' => $refType, 'ref_id' => $refId];
                     }
                     $this->svc->recordApHonorSettlement($p, null, $userId);
+
                     return ['success' => true, 'created' => true, 'ref_type' => $refType, 'ref_id' => $refId];
 
                 case SettlementJournalService::REF_AP_PAJAK_SETTLEMENT:
@@ -641,6 +682,7 @@ class SettlementJournalController extends Controller
                         return ['success' => false, 'error' => 'Hutang pajak tidak ditemukan atau belum dibayar.', 'ref_type' => $refType, 'ref_id' => $refId];
                     }
                     $this->svc->recordApPajakSettlement($h, null, $userId);
+
                     return ['success' => true, 'created' => true, 'ref_type' => $refType, 'ref_id' => $refId];
 
                 default:
@@ -656,6 +698,7 @@ class SettlementJournalController extends Controller
         return match ($refType) {
             SettlementJournalService::REF_PIUTANG_SETTLEMENT => (function () use ($refId) {
                 $b = BuktiPembayaran::with('invoice.siklus.faskes')->find($refId);
+
                 return $b ? [
                     'type' => 'bukti_pembayaran',
                     'id' => $b->id,
@@ -668,6 +711,7 @@ class SettlementJournalController extends Controller
             })(),
             SettlementJournalService::REF_AP_HONOR_SETTLEMENT => (function () use ($refId) {
                 $p = PembayaranHonor::find($refId);
+
                 return $p ? [
                     'type' => 'pembayaran_honor',
                     'id' => $p->id,
@@ -679,6 +723,7 @@ class SettlementJournalController extends Controller
             })(),
             SettlementJournalService::REF_AP_PAJAK_SETTLEMENT => (function () use ($refId) {
                 $h = HutangPajak::find($refId);
+
                 return $h ? [
                     'type' => 'hutang_pajak',
                     'id' => $h->id,

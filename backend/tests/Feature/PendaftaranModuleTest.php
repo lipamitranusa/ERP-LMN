@@ -4,26 +4,25 @@ namespace Tests\Feature;
 
 use App\Models\AkunPengguna;
 use App\Models\CatatanRevisi;
-use App\Models\ChecklistValidasi;
 use App\Models\DokumenPermohonan;
-use App\Models\Lembaga;
+use App\Models\Faskes;
 use App\Models\SiklusAkreditasi;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Fixtures\WorkflowFixtures;
 use Tests\TestCase;
 
 class PendaftaranModuleTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WorkflowFixtures;
 
     protected function setUp(): void
     {
         parent::setUp();
         Storage::fake('local');
-        $this->seed(DatabaseSeeder::class);
+        $this->seedWorkflowFixtures();
     }
 
     // ─── Helper ─────────────────────────────────────────────────────────────
@@ -31,12 +30,14 @@ class PendaftaranModuleTest extends TestCase
     private function actingAsFaskes(): static
     {
         $user = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->firstOrFail();
+
         return $this->actingAs($user, 'sanctum');
     }
 
     private function actingAsAdmin(): static
     {
         $user = AkunPengguna::where('email', 'admin@erp.local')->firstOrFail();
+
         return $this->actingAs($user, 'sanctum');
     }
 
@@ -44,7 +45,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_faskes_can_create_permohonan(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskes = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->firstOrFail()->faskes;
 
         $resp = $this->actingAsFaskes()->postJson('/api/pendaftaran/siklus', [
@@ -71,7 +72,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_non_faskes_account_can_create_siklus_for_any_faskes(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $resp = $this->actingAsAdmin()->postJson('/api/pendaftaran/siklus', [
@@ -96,7 +97,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_faskes_can_view_own_siklus(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -118,7 +119,7 @@ class PendaftaranModuleTest extends TestCase
     public function test_faskes_cannot_view_other_faskes_siklus(): void
     {
         // Admin membuat siklus untuk faskes yang berbeda
-        $otherFaskes = \App\Models\Faskes::create([
+        $otherFaskes = Faskes::create([
             'id' => (string) Str::uuid(),
             'nama' => 'RS Other',
             'tipe_faskes' => 'Rumah Sakit',
@@ -126,7 +127,7 @@ class PendaftaranModuleTest extends TestCase
             'status' => 'Aktif',
         ]);
 
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $siklus = SiklusAkreditasi::create([
             'id' => (string) Str::uuid(),
             'faskes_id' => $otherFaskes->id,
@@ -153,7 +154,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_upload_document(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -187,7 +188,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_upload_rejects_invalid_mime_type(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -211,7 +212,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_upload_rejects_invalid_jenis_dokumen(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -237,7 +238,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_reupload_increments_version(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -281,7 +282,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_versions_endpoint_returns_all_versions(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -332,7 +333,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_faskes_cannot_delete_document(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -367,7 +368,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_admin_can_update_checklist(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -410,7 +411,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_checklist_completeness_sets_siklus_status(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -437,7 +438,7 @@ class PendaftaranModuleTest extends TestCase
     {
         // Dokumen pendukung (SISDMK/ASPAK/INM/IKP) lengkap tapi 2 dokumen
         // wajib masih belum → status TIDAK boleh naik ke 'lengkap'.
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -479,7 +480,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_admin_can_send_revision_notes(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -507,7 +508,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_catatan_revisi_creates_audit_trail(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
         $admin = AkunPengguna::where('email', 'admin@erp.local')->first();
 
@@ -534,7 +535,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_faskes_can_mark_catatan_as_read(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -569,7 +570,7 @@ class PendaftaranModuleTest extends TestCase
     public function test_unread_count_returns_correct_number(): void
     {
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
 
         $siklus = SiklusAkreditasi::create([
             'id' => (string) Str::uuid(),
@@ -610,7 +611,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_faskes_cannot_delete_siklus_with_dokumen(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
 
         $siklus = SiklusAkreditasi::create([
@@ -642,7 +643,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_admin_can_delete_siklus(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
 
         $siklus = SiklusAkreditasi::create([
             'id' => (string) Str::uuid(),
@@ -662,7 +663,7 @@ class PendaftaranModuleTest extends TestCase
 
     public function test_dokumen_list_shows_only_latest_versions(): void
     {
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $faskesId = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->first()->faskes_id;
         $uploaderId = AkunPengguna::first()->id;
 

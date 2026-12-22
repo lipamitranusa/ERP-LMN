@@ -71,6 +71,7 @@ class TagihanService
             'status_color' => $statusColor,
             'total_tagihan' => (float) $inv->total_tagihan,
             'total_diterima' => (float) $inv->totalDiterima(),
+            'total_kredit' => (float) $inv->totalKreditDialokasikan(),
             'sisa_tagihan' => (float) $inv->sisaTagihan(),
             'metode_pembayaran' => $metodeLabel,
             'va_number' => $inv->payment_reference,

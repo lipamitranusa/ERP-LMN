@@ -14,6 +14,7 @@ use App\Services\Keuangan\LedgerService;
 use App\Services\Rekomendasi\DefaultReksaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Alur rekomendasi (FR-5.x):
@@ -352,10 +353,34 @@ class RekomendasiController extends Controller
             ], 422);
         }
 
-        $lv->forceFill([
-            'status_rekomendasi' => LaporanVerifikasi::STATUS_REKOMENDASI_DISETUJUI,
-            'direkomendasikan_at' => now(),
-        ])->save();
+        // Transisi status harus atomik. Pemeriksaan di luar transaksi memakai
+        // model yang sudah di-bind route, jadi dua request setujui yang
+        // berjalan bersamaan bisa sama-sama melihat status "menunggu" lalu
+        // keduanya menyetujui — menghasilkan audit ganda, notifikasi ganda,
+        // dan entitlement honor ganda. Kunci baris memastikan hanya satu
+        // request yang dapat melakukan transisi status ini.
+        $disetujui = DB::transaction(function () use ($lv) {
+            $terkunci = LaporanVerifikasi::whereKey($lv->id)->lockForUpdate()->firstOrFail();
+
+            if ($terkunci->rekomendasiDisetujui()) {
+                return null;
+            }
+
+            $terkunci->forceFill([
+                'status_rekomendasi' => LaporanVerifikasi::STATUS_REKOMENDASI_DISETUJUI,
+                'direkomendasikan_at' => now(),
+            ])->save();
+
+            return $terkunci;
+        });
+
+        if (! $disetujui) {
+            return response()->json([
+                'message' => 'Rekomendasi sudah disetujui sebelumnya.',
+            ], 422);
+        }
+
+        $lv = $disetujui;
 
         // Rekomendasi disetujui → siklus tuntas. Kolom `status` siklus tidak
         // pernah ditulis jalur verifikasi/rekomendasi, jadi harus ditulis di

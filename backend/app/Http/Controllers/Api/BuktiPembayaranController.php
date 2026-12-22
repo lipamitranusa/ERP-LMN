@@ -13,9 +13,9 @@ use App\Services\Notification\Notifier;
 use App\Services\Payment\InvoicePaidCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class BuktiPembayaranController extends Controller
 {
@@ -31,6 +31,7 @@ class BuktiPembayaranController extends Controller
         $this->ensureSameLembaga($bukti);
         $bukti->load(['invoice', 'submitter', 'verifier']);
         $bukti->is_overdue = $bukti->isOverdue();
+
         return response()->json(['data' => $bukti]);
     }
 
@@ -49,13 +50,13 @@ class BuktiPembayaranController extends Controller
         ]);
 
         $mime = $this->guessMime($bukti->path_bukti);
-        $disk = \Illuminate\Support\Facades\Storage::disk('r2');
+        $disk = Storage::disk('r2');
 
         abort_unless($disk->exists($bukti->path_bukti), 404, 'File bukti tidak ditemukan di storage.');
 
         return response($disk->get($bukti->path_bukti), 200, [
             'Content-Type' => $mime,
-            'Content-Disposition' => 'inline; filename="' . basename($bukti->path_bukti) . '"',
+            'Content-Disposition' => 'inline; filename="'.basename($bukti->path_bukti).'"',
             'Content-Length' => $disk->size($bukti->path_bukti),
         ]);
     }
@@ -76,12 +77,14 @@ class BuktiPembayaranController extends Controller
 
         $ext = pathinfo($bukti->path_bukti, PATHINFO_EXTENSION);
         $downloadName = "bukti-{$bukti->id}.{$ext}";
+
         return $this->attachment->response($bukti->path_bukti, $downloadName);
     }
 
     private function guessMime(string $path): string
     {
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+
         return match ($ext) {
             'jpg', 'jpeg' => 'image/jpeg',
             'png' => 'image/png',
@@ -94,13 +97,9 @@ class BuktiPembayaranController extends Controller
 
     public function byInvoice(Invoice $invoice): JsonResponse
     {
-        $sessionLembagaId = session('lembaga_id');
-        if ($sessionLembagaId !== null) {
-            $siklusLembagaId = $invoice->siklus?->lembaga_id
-                ?? $invoice->siklus()->value('lembaga_id');
-            if ($siklusLembagaId !== $sessionLembagaId) {
-                abort(response()->json(['message' => 'Invoice tidak ditemukan.'], 404));
-            }
+        $id = request()->user()?->activeLembagaId();
+        if ($id === null || $invoice->siklus?->lembaga_id !== $id) {
+            abort(response()->json(['message' => 'Invoice tidak ditemukan.'], 404));
         }
 
         $bukti = $invoice->buktiPembayaran()
@@ -110,6 +109,7 @@ class BuktiPembayaranController extends Controller
             ->each(function (BuktiPembayaran $b) {
                 $b->is_overdue = $b->isOverdue();
             });
+
         return response()->json(['data' => $bukti]);
     }
 
@@ -124,9 +124,9 @@ class BuktiPembayaranController extends Controller
 
         // Filter per lembaga aktif: hanya bukti dari invoice di siklus lembaga
         // yang sama dengan session user.
-        if ($lembagaId = session('lembaga_id')) {
-            $query->whereHas('invoice.siklus', fn ($q) => $q->where('lembaga_id', $lembagaId));
-        }
+        $lembagaId = request()->user()?->activeLembagaId();
+        abort_if($lembagaId === null, 404);
+        $query->whereHas('invoice.siklus', fn ($q) => $q->where('lembaga_id', $lembagaId));
 
         $bukti = $query
             ->orderBy('tanggal_submit')
@@ -136,6 +136,7 @@ class BuktiPembayaranController extends Controller
             })
             ->sortByDesc('is_overdue')
             ->values();
+
         return response()->json(['data' => $bukti]);
     }
 
@@ -146,7 +147,7 @@ class BuktiPembayaranController extends Controller
      * status jurnal bank masuknya.
      *
      * Berbeda dari antrianMenunggu() yang hanya menampilkan yang masih
-     * menunggu, endpoint ini面向 audit: satu-satunya sumber untuk melihat
+     * menunggu, endpoint ini menyediakan jejak audit: satu-satunya sumber untuk melihat
      * seluruh riwayat penerimaan kas dari Faskes beserta jejak bukubesar.
      *
      * Filter: q, status, metode, sumber, faskes_id, dari, sampai, page, per_page
@@ -164,9 +165,9 @@ class BuktiPembayaranController extends Controller
 
         // Scope lemma: bukti pembayaran tidak punya kolom lemma_id, jadi
         // ikut melalui invoice → siklus (sama seperti antrianMenunggu).
-        if ($lembagaId = session('lembaga_id')) {
-            $query->whereHas('invoice.siklus', fn ($q) => $q->where('lembaga_id', $lembagaId));
-        }
+        $lembagaId = request()->user()?->activeLembagaId();
+        abort_if($lembagaId === null, 404);
+        $query->whereHas('invoice.siklus', fn ($q) => $q->where('lembaga_id', $lembagaId));
 
         if ($request->filled('status')) {
             $query->where('status_verifikasi', $request->string('status'));
@@ -299,6 +300,20 @@ class BuktiPembayaranController extends Controller
         $invoice = $bukti->invoice;
 
         return DB::transaction(function () use ($bukti, $data, $user, $invoice) {
+            // Status dibaca ulang di dalam transaksi dengan kunci baris.
+            // Pemeriksaan di luar transaksi memakai model yang sudah di-bind
+            // route: dua request paralel bisa sama-sama melihat status
+            // "menunggu" lalu memproses bukti yang sama (audit ganda dan
+            // notifikasi ganda ke Faskes). Kunci baris memastikan hanya satu
+            // request yang boleh memproses bukti tersebut.
+            $bukti = BuktiPembayaran::whereKey($bukti->id)->lockForUpdate()->firstOrFail();
+
+            if ($bukti->status_verifikasi !== BuktiPembayaran::STATUS_MENUNGGU) {
+                return response()->json([
+                    'message' => "Bukti sudah diverifikasi (status: {$bukti->status_verifikasi}).",
+                ], 422);
+            }
+
             $bukti->update([
                 'status_verifikasi' => $data['status'],
                 'diverifikasi_oleh' => $user->id,
@@ -336,11 +351,11 @@ class BuktiPembayaranController extends Controller
                     recipientEmail: $faskes->email ?? null,
                     subject: 'Bukti transfer ditolak',
                     message: "Yth. {$faskes->nama},\n\n"
-                        . "Bukti transfer untuk invoice {$invoice->nomor_invoice} kami TOLAK dengan alasan:\n"
-                        . "\"{$data['alasan_penolakan']}\"\n\n"
-                        . "Anda dapat mengunggah ulang bukti melalui portal Faskes. "
-                        . "Sistem akan otomatis memperbarui status invoice setelah bukti baru diverifikasi.\n\n"
-                        . "Terima kasih,\nLIPA MITRA NUSA",
+                        ."Bukti transfer untuk invoice {$invoice->nomor_invoice} kami TOLAK dengan alasan:\n"
+                        ."\"{$data['alasan_penolakan']}\"\n\n"
+                        .'Anda dapat mengunggah ulang bukti melalui portal Faskes. '
+                        ."Sistem akan otomatis memperbarui status invoice setelah bukti baru diverifikasi.\n\n"
+                        ."Terima kasih,\nLIPA MITRA NUSA",
                     siklusId: $invoice->siklus_id,
                     jenis: 'bukti_ditolak',
                     context: $this->buildContext($invoice, [
@@ -354,9 +369,9 @@ class BuktiPembayaranController extends Controller
                     recipientEmail: $faskes->email ?? null,
                     subject: "Invoice {$invoice->nomor_invoice} telah LUNAS",
                     message: "Yth. {$faskes->nama},\n\n"
-                        . "Pembayaran invoice {$invoice->nomor_invoice} telah kami terima dan diverifikasi. "
-                        . "Status invoice sekarang: LUNAS.\n\n"
-                        . "Terima kasih,\nLIPA MITRA NUSA",
+                        ."Pembayaran invoice {$invoice->nomor_invoice} telah kami terima dan diverifikasi. "
+                        ."Status invoice sekarang: LUNAS.\n\n"
+                        ."Terima kasih,\nLIPA MITRA NUSA",
                     siklusId: $invoice->siklus_id,
                     jenis: 'invoice_lunas',
                     context: $this->buildContext($invoice),
@@ -396,16 +411,8 @@ class BuktiPembayaranController extends Controller
      */
     private function ensureSameLembaga(BuktiPembayaran $bukti): void
     {
-        $sessionLembagaId = session('lembaga_id');
-        if ($sessionLembagaId === null) {
-            // Superadmin tanpa pilihan lembaga: skip filter
-            return;
-        }
-
-        $siklusLembagaId = $bukti->invoice?->siklus?->lembaga_id
-            ?? $bukti->invoice()?->siklus()->value('lembaga_id');
-
-        if ($siklusLembagaId !== $sessionLembagaId) {
+        $id = request()->user()?->activeLembagaId();
+        if ($id === null || $bukti->invoice?->siklus?->lembaga_id !== $id) {
             abort(response()->json(['message' => 'Bukti pembayaran tidak ditemukan.'], 404));
         }
     }

@@ -3,12 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\AkunPengguna;
-use App\Models\Lembaga;
 use App\Models\Laporan;
 use App\Models\LaporanVerifikasi;
-use App\Models\LedgerEntry;
-use App\Models\Penugasan;
+use App\Models\Lembaga;
 use App\Models\PembayaranHonor;
+use App\Models\Penugasan;
 use App\Models\SiklusAkreditasi;
 use App\Models\TenagaAhli;
 use App\Services\Keuangan\ApHonorService;
@@ -31,7 +30,8 @@ class TmpDiagTest extends TestCase
     public function test_diag(): void
     {
         $user = AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail();
-        $lembaga = Lembaga::find($user->lembaga_id) ?? Lembaga::first();
+        $lembaga = Lembaga::findOrFail($user->lembaga_id);
+        session(['lembaga_id' => $lembaga->id]);
         $faskes = AkunPengguna::whereNotNull('faskes_id')->first()?->faskes;
 
         $siklus = SiklusAkreditasi::create([
@@ -45,7 +45,7 @@ class TmpDiagTest extends TestCase
 
         $surveior = TenagaAhli::create([
             'id' => (string) Str::uuid(),
-            'nomor_induk_surveior' => 'NIS-AP-' . strtoupper(Str::random(5)),
+            'nomor_induk_surveior' => 'NIS-AP-'.strtoupper(Str::random(5)),
             'nama' => 'Surveior AP Honor',
             'peran' => 'surveior',
             'status_aktif' => 'Aktif',
@@ -82,21 +82,19 @@ class TmpDiagTest extends TestCase
             paymentMeta: ['tanggal_pembayaran' => now()->toDateString(), 'metode' => PembayaranHonor::METODE_TRANSFER],
             userId: $user->id,
         );
-        dump(['create_success' => $result['success'], 'error' => $result['error'] ?? null]);
+        $this->assertTrue($result['success'], $result['error'] ?? 'Gagal membuat pembayaran.');
         $pembayaran = $result['pembayaran'];
 
         $res = $this->actingAs($user, 'sanctum')
             ->getJson('/api/keuangan/ap-honor/payments')
             ->assertOk();
 
-        $rows = $res->json('data');
-        dump([
-            'row_count' => is_array($rows) ? count($rows) : 'NOT_ARRAY',
-            'row_ids' => is_array($rows) ? array_map(fn ($r) => $r['id'] ?? null, $rows) : null,
-            'payment_id' => $pembayaran->id,
-            'session' => session('lembaga_id'),
+        $row = collect($res->json('data'))->firstWhere('id', $pembayaran->id);
+        $this->assertNotNull($row);
+        $this->assertSame(PembayaranHonor::STATUS_DRAFT, $row['status']);
+        $this->assertDatabaseHas('pembayaran_honor_detail', [
+            'pembayaran_honor_id' => $pembayaran->id,
+            'ledger_entry_id' => $entry->id,
         ]);
-
-        $this->assertTrue(true);
     }
 }

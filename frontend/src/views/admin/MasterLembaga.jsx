@@ -233,7 +233,7 @@ export default function MasterLembaga() {
                 <TableCell className="text-sm text-slate-500 dark:text-slate-400 dark:text-slate-500 max-w-[160px]">
                   <div>{l.email || "—"}</div>
                   {l.website && (
-                    <a href={l.website} target="_blank" rel="noopener" className="text-primary text-[11px] hover:underline">
+                    <a href={l.website} target="_blank" rel="noopener noreferrer" className="text-primary text-[11px] hover:underline">
                       {l.website.replace(/^https?:\/\//, "")}
                     </a>
                   )}

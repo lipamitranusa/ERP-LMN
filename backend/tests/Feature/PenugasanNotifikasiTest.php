@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AkunPengguna;
 use App\Models\Faskes;
+use App\Models\Lembaga;
 use App\Models\SiklusAkreditasi;
 use App\Models\TenagaAhli;
 use App\Models\WhatsAppSetting;
@@ -38,7 +39,7 @@ class PenugasanNotifikasiTest extends TestCase
 
     private function lemmaId(): string
     {
-        return $this->admin()->lembaga_id ?? \App\Models\Lembaga::first()->id;
+        return $this->admin()->lembaga_id ?? Lembaga::first()->id;
     }
 
     private function createSiklus(): SiklusAkreditasi
@@ -90,6 +91,7 @@ class PenugasanNotifikasiTest extends TestCase
         $wa = Mockery::mock(WhatsAppChannel::class);
         $wa->shouldReceive('send')->twice()->andReturnUsing(function ($to, $subject, $message) use (&$terkirim) {
             $terkirim[] = compact('to', 'subject', 'message');
+
             return true;
         });
         $wa->shouldReceive('getLastError')->andReturn(null);
@@ -104,18 +106,20 @@ class PenugasanNotifikasiTest extends TestCase
             ->assertOk();
 
         $this->assertCount(2, $terkirim, 'Setiap tenaga ahli yang ditugaskan harus dikabari.');
-        $this->assertSame('081234567890', $terkirim[0]['to']);
-        $this->assertSame('081298765432', $terkirim[1]['to']);
-        $this->assertStringContainsString('TKPP Notifikasi', $terkirim[0]['message']);
-        $this->assertStringContainsString('RS Notifikasi', $terkirim[0]['message']);
-        $this->assertStringContainsString('Username/Login:', $terkirim[0]['message']);
-        $this->assertStringContainsString('Password:', $terkirim[0]['message']);
-
-        $this->assertDatabaseHas('notifikasi_tagihan', [
-            'jenis' => 'penugasan_baru',
-            'recipient' => '081234567890',
-            'status' => 'terkirim',
-        ]);
+        $this->assertEqualsCanonicalizing(['081234567890', '081298765432'], array_column($terkirim, 'to'));
+        foreach (['081234567890' => 'TKPP Notifikasi', '081298765432' => 'TKSDU Notifikasi'] as $nomor => $nama) {
+            $pesan = array_values(array_filter($terkirim, fn ($item) => $item['to'] === $nomor));
+            $this->assertCount(1, $pesan, 'Tidak boleh ada penerima hilang atau duplikat.');
+            $this->assertStringContainsString($nama, $pesan[0]['message']);
+            $this->assertStringContainsString('RS Notifikasi', $pesan[0]['message']);
+            $this->assertStringContainsString('Username/Login:', $pesan[0]['message']);
+            $this->assertStringContainsString('Password:', $pesan[0]['message']);
+            $this->assertDatabaseHas('notifikasi_tagihan', [
+                'jenis' => 'penugasan_baru',
+                'recipient' => $nomor,
+                'status' => 'terkirim',
+            ]);
+        }
     }
 
     public function test_notifikasi_penugasan_tidak_dikirim_kalau_setting_whatsapp_dimatikan(): void

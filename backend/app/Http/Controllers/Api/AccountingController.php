@@ -64,6 +64,7 @@ class AccountingController extends Controller
         ]);
 
         $coa = $this->svc->createCoa($data);
+
         return response()->json(['data' => $coa], 201);
     }
 
@@ -85,8 +86,16 @@ class AccountingController extends Controller
             'deskripsi' => 'nullable|string',
         ]);
 
-        $coa = $this->svc->updateCoa($id, $data);
-        if (! $coa) return response()->json(['message' => 'Akun tidak ditemukan.'], 404);
+        try {
+            $coa = $this->svc->updateCoa($id, $data);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        if (! $coa) {
+            return response()->json(['message' => 'Akun tidak ditemukan.'], 404);
+        }
+
         return response()->json(['data' => $coa]);
     }
 
@@ -97,7 +106,10 @@ class AccountingController extends Controller
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
-        if (! $ok) return response()->json(['message' => 'Akun tidak ditemukan.'], 404);
+        if (! $ok) {
+            return response()->json(['message' => 'Akun tidak ditemukan.'], 404);
+        }
+
         return response()->json(['message' => 'Akun berhasil dihapus.']);
     }
 
@@ -130,7 +142,10 @@ class AccountingController extends Controller
         ]);
 
         $k = $this->svc->updateKategori($id, $data);
-        if (! $k) return response()->json(['message' => 'Kategori tidak ditemukan.'], 404);
+        if (! $k) {
+            return response()->json(['message' => 'Kategori tidak ditemukan.'], 404);
+        }
+
         return response()->json(['data' => $k]);
     }
 
@@ -141,7 +156,10 @@ class AccountingController extends Controller
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
-        if (! $ok) return response()->json(['message' => 'Kategori tidak ditemukan.'], 404);
+        if (! $ok) {
+            return response()->json(['message' => 'Kategori tidak ditemukan.'], 404);
+        }
+
         return response()->json(['message' => 'Kategori berhasil dihapus.']);
     }
 
@@ -158,13 +176,22 @@ class AccountingController extends Controller
             'q' => $request->string('q')->toString() ?: null,
         ], fn ($v) => $v !== null && $v !== '');
 
-        return response()->json(['data' => $this->svc->listJurnal($filters)]);
+        return response()->json([
+            'data' => $this->svc->listJurnal($filters),
+            'periode' => $this->svc->statusPeriode(
+                (int) ($filters['tahun'] ?? now()->year),
+                isset($filters['bulan']) ? (int) $filters['bulan'] : null,
+            ),
+        ]);
     }
 
     public function jurnalShow(string $id): JsonResponse
     {
         $data = $this->svc->getJurnal($id);
-        if (! $data) return response()->json(['message' => 'Jurnal tidak ditemukan.'], 404);
+        if (! $data) {
+            return response()->json(['message' => 'Jurnal tidak ditemukan.'], 404);
+        }
+
         return response()->json(['data' => $data]);
     }
 
@@ -182,7 +209,9 @@ class AccountingController extends Controller
         ]);
 
         $userId = $request->user()?->id;
-        if (! $userId) return response()->json(['message' => 'Tidak terautentikasi.'], 401);
+        if (! $userId) {
+            return response()->json(['message' => 'Tidak terautentikasi.'], 401);
+        }
 
         $result = $this->svc->createJurnal([
             'details' => $data['details'],
@@ -190,9 +219,13 @@ class AccountingController extends Controller
             'kategori_id' => $data['kategori_id'] ?? null,
             'keterangan' => $data['keterangan'],
             'userId' => $userId,
+            'lembaga_id' => session('lembaga_id'),
         ]);
 
-        if (! $result['success']) return response()->json(['message' => $result['error']], 422);
+        if (! $result['success']) {
+            return response()->json(['message' => $result['error']], 422);
+        }
+
         return response()->json(['data' => $result['jurnal']], 201);
     }
 
@@ -205,48 +238,62 @@ class AccountingController extends Controller
     public function autoJurnalStore(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'jenis'           => 'required|string|in:bkm,bkk,kkm,kkk',
-            'tanggal'         => 'required|date',
-            'akun_kas_bank'   => 'required_without:details|nullable|uuid|exists:coa,id',
-            'nominal'         => 'nullable|numeric|min:1',
-            'akun_counterpart'=> 'nullable|uuid|exists:coa,id',
-            'keterangan'      => 'nullable|string|max:500',
-            'ref'             => 'nullable|string|max:100',
+            'jenis' => 'required|string|in:bkm,bkk,kkm,kkk',
+            'tanggal' => 'required|date',
+            'akun_kas_bank' => 'required_without:details|nullable|uuid|exists:coa,id',
+            'nominal' => 'nullable|numeric|min:1',
+            'akun_counterpart' => 'nullable|uuid|exists:coa,id',
+            'keterangan' => 'nullable|string|max:500',
+            'ref' => 'nullable|string|max:100',
         ]);
 
         $userId = $request->user()?->id ?? 'system';
         $data = [
-            'jenis'      => $validated['jenis'],
-            'tanggal'    => $validated['tanggal'],
-            'keterangan' => trim(($validated['ref'] ?? '') . ' ' . ($validated['keterangan'] ?? '')),
-            'userId'     => $userId,
+            'jenis' => $validated['jenis'],
+            'tanggal' => $validated['tanggal'],
+            'keterangan' => trim(($validated['ref'] ?? '').' '.($validated['keterangan'] ?? '')),
+            'userId' => $userId,
         ];
 
-        // Multi-row: details[] submitted — {coa_id, nominal, keterangan}
+        // Multi-row (details[] submitted) — {coa_id, nominal, keterangan}
         if ($request->has('details')) {
+            $request->validate([
+                'details' => 'required|array|min:1',
+                'details.*.coa_id' => 'required|uuid|exists:coa,id',
+                'details.*.nominal' => 'required|numeric|min:0',
+                'details.*.keterangan' => 'nullable|string|max:200',
+            ]);
+
             $rawDetails = $request->input('details', []);
             $details = [];
-            $hasDetail = false;
-            foreach ($rawDetails as $row) {
-                if (empty($row['coa_id'])) continue;
-                $nominal = isset($row['nominal']) ? (float) $row['nominal'] : 0;
-                if ($nominal <= 0) continue;
+            foreach (array_values($rawDetails) as $urutan => $row) {
+                $nominal = $row['nominal'] ?? null;
+
+                if (! is_numeric($nominal) || ! is_finite((float) $nominal)) {
+                    return response()->json([
+                        'message' => 'Nominal pada baris rincian ke-'.($urutan + 1).' bukan angka yang valid.',
+                    ], 422);
+                }
+
+                if ((float) $nominal <= 0) {
+                    return response()->json([
+                        'message' => 'Nominal pada baris rincian ke-'.($urutan + 1).' harus lebih dari nol.',
+                    ], 422);
+                }
+
                 $details[] = [
-                    'coa_id'    => $row['coa_id'],
-                    'nominal'   => $nominal,
+                    'coa_id' => $row['coa_id'],
+                    'nominal' => (float) $nominal,
                     'keterangan' => $row['keterangan'] ?? null,
                 ];
-                $hasDetail = true;
             }
-            if (! $hasDetail) {
-                return response()->json(['message' => 'Minimal 1 baris detail dengan nominal.'], 422);
-            }
+
             $data['akun_kas_bank'] = $validated['akun_kas_bank'];
             $data['details'] = $details;
         } else {
             // Single-row (legacy)
-            $data['akun_kas_bank']   = $validated['akun_kas_bank'];
-            $data['nominal']          = (float) ($validated['nominal'] ?? 0);
+            $data['akun_kas_bank'] = $validated['akun_kas_bank'];
+            $data['nominal'] = (float) ($validated['nominal'] ?? 0);
             $data['akun_counterpart'] = $validated['akun_counterpart'];
         }
 
@@ -258,7 +305,7 @@ class AccountingController extends Controller
 
         return response()->json([
             'message' => 'Jurnal berhasil digenerate.',
-            'data'    => $result['jurnal'],
+            'data' => $result['jurnal'],
         ], 201);
     }
 
@@ -270,7 +317,10 @@ class AccountingController extends Controller
         } catch (\RuntimeException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
-        if (! $ok) return response()->json(['message' => 'Jurnal tidak ditemukan.'], 404);
+        if (! $ok) {
+            return response()->json(['message' => 'Jurnal tidak ditemukan.'], 404);
+        }
+
         return response()->json(['message' => 'Jurnal berhasil dihapus.']);
     }
 
@@ -284,7 +334,13 @@ class AccountingController extends Controller
             'bulan' => $request->integer('bulan') ?: null,
         ], fn ($v) => $v !== null && $v !== '');
 
-        return response()->json(['data' => $this->svc->bukuBesar($filters)]);
+        return response()->json([
+            'data' => $this->svc->bukuBesar($filters),
+            'periode' => $this->svc->statusPeriode(
+                (int) ($filters['tahun'] ?? now()->year),
+                isset($filters['bulan']) ? (int) $filters['bulan'] : null,
+            ),
+        ]);
     }
 
     public function bukuBesarDetail(Request $request, string $coaId): JsonResponse
@@ -295,7 +351,10 @@ class AccountingController extends Controller
         ], fn ($v) => $v !== null && $v !== '');
 
         $data = $this->svc->bukuBesarDetail($coaId, $filters);
-        if (! $data) return response()->json(['message' => 'Akun tidak ditemukan.'], 404);
+        if (! $data) {
+            return response()->json(['message' => 'Akun tidak ditemukan.'], 404);
+        }
+
         return response()->json(['data' => $data]);
     }
 }

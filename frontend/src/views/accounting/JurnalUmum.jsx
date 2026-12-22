@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useApi, useMutateKeys } from "@/hooks/useApi";
+import { usePeriodeTutupStatus } from "@/hooks/usePeriodeTutup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +15,8 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import PeriodeTutupWarning from "./PeriodeTutupWarning";
+import PeriodeTutupBanner from "./PeriodeTutupBanner";
 
 function formatRp(n) {
   return `Rp ${Number(n || 0).toLocaleString("id-ID")}`;
@@ -113,6 +116,7 @@ export default function AccountingJurnal() {
   const qs = `/keuangan/accounting/jurnal?tahun=${filter.tahun}${filter.bulan ? "&bulan=" + filter.bulan : ""}`;
   const { data: jurnalData, isLoading: loading } = useApi(["jurnal", filter.tahun, filter.bulan], qs);
   const jurnals = jurnalData?.data || [];
+  const periode = jurnalData?.periode || null;
 
   const { data: coaData } = useApi("coa-options", "/keuangan/accounting/coa");
   const coaOptions = coaData?.data || [];
@@ -127,6 +131,8 @@ export default function AccountingJurnal() {
 
   const [details, setDetails] = useState([{ coa_id: "", debit: "", kredit: "", keterangan: "" }]);
   const watchedKategoriId = watch("kategori_id");
+  const watchedTanggal = watch("tanggal");
+  const { tertutup: periodeTertutup } = usePeriodeTutupStatus(watchedTanggal);
 
   const totalDebit = details.reduce((s, r) => s + (parseFloat(r.debit) || 0), 0);
   const totalKredit = details.reduce((s, r) => s + (parseFloat(r.kredit) || 0), 0);
@@ -227,6 +233,8 @@ export default function AccountingJurnal() {
         </div>
       </Card>
 
+      <PeriodeTutupBanner periode={periode} />
+
       <Card className="overflow-hidden">
         <table className="data-table">
           <thead>
@@ -254,6 +262,11 @@ export default function AccountingJurnal() {
                       {JENIS_LABEL[j.kategori.jenis] || j.kategori.jenis}
                     </span>
                   )}
+                  {j.periode_tertutup && (
+                    <span className="inline-block mt-0.5 ml-1 px-2 py-px rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
+                      Tertutup
+                    </span>
+                  )}
                 </td>
                 <td className="text-sm">{formatDate(j.tanggal)}</td>
                 <td className="text-sm">{j.kategori?.nama || "-"}</td>
@@ -262,7 +275,9 @@ export default function AccountingJurnal() {
                 <td className="text-sm text-right font-mono">{formatRp(j.total_kredit)}</td>
                 <td style={{ textAlign: "center" }}>
                   <Button variant="ghost" size="sm" onClick={() => setShowDetail(j)} className="text-xs h-7 px-2" style={{ color: "oklch(0.65 0.20 255)" }}>Detail</Button>
-                  <Button variant="ghost" size="sm" onClick={() => handleDelete(j)} className="text-xs h-7 px-2" style={{ color: "#DC2626" }}>Hapus</Button>
+                  <Button variant="ghost" size="sm" onClick={() => handleDelete(j)} className="text-xs h-7 px-2" style={{ color: "#DC2626" }} disabled={!j.can_delete}>
+                    Hapus
+                  </Button>
                 </td>
               </tr>
             ))}
@@ -299,6 +314,8 @@ export default function AccountingJurnal() {
                 <Input id="ju-keterangan" {...register("keterangan")} placeholder="Uraian transaksi" />
               </div>
             </div>
+
+            <PeriodeTutupWarning tanggal={watchedTanggal} className="mt-3" />
 
             <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 dark:text-slate-500">Rincian Jurnal</div>
             <div className="overflow-x-auto">
@@ -341,7 +358,7 @@ export default function AccountingJurnal() {
 
             <DialogFooter className="gap-2 sm:gap-0 border-t pt-4">
               <Button type="button" variant="outline" onClick={() => setShowForm(false)} disabled={submitMutation.isPending}>Batal</Button>
-              <Button type="submit" disabled={submitMutation.isPending}>
+              <Button type="submit" disabled={submitMutation.isPending || periodeTertutup}>
                 {submitMutation.isPending ? "Menyimpan..." : "Simpan Jurnal"}
               </Button>
             </DialogFooter>

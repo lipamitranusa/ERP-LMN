@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\AuthController;
 use App\Models\AkunPengguna;
 use App\Models\Role;
 use App\Models\TenagaAhli;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\PersonalAccessToken;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -19,6 +22,8 @@ class AuthenticationTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
+        AkunPengguna::where('email', 'admin@erp.local')->firstOrFail()
+            ->forceFill(['password_hash' => Hash::make('password'), 'failed_login_attempts' => 0, 'locked_until' => null])->save();
     }
 
     // ─── Login throttling ─────────────────────────────────────────────────────
@@ -28,7 +33,7 @@ class AuthenticationTest extends TestCase
         $user = AkunPengguna::where('email', 'admin@erp.local')->firstOrFail();
 
         $resp = $this->postJson('/api/auth/login', [
-            'email' => 'admin@erp.local',
+            'login' => 'admin@erp.local',
             'password' => 'password',
         ]);
 
@@ -40,23 +45,23 @@ class AuthenticationTest extends TestCase
     public function test_login_fails_with_wrong_password(): void
     {
         $resp = $this->postJson('/api/auth/login', [
-            'email' => 'admin@erp.local',
+            'login' => 'admin@erp.local',
             'password' => 'wrongpassword123',
         ]);
 
         $resp->assertStatus(422)
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonValidationErrors(['login']);
     }
 
     public function test_login_fails_with_nonexistent_email(): void
     {
         $resp = $this->postJson('/api/auth/login', [
-            'email' => 'notexist@example.com',
+            'login' => 'notexist@example.com',
             'password' => 'anypassword',
         ]);
 
         $resp->assertStatus(422)
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonValidationErrors(['login']);
     }
 
     public function test_account_locked_after_five_failed_attempts(): void
@@ -66,21 +71,21 @@ class AuthenticationTest extends TestCase
         // 5 wrong attempts
         for ($i = 1; $i <= 5; $i++) {
             $this->postJson('/api/auth/login', [
-                'email' => 'admin@erp.local',
+                'login' => 'admin@erp.local',
                 'password' => "wrong{$i}",
             ])->assertStatus(422);
         }
 
         // 6th attempt — should be locked
         $resp = $this->postJson('/api/auth/login', [
-            'email' => 'admin@erp.local',
+            'login' => 'admin@erp.local',
             'password' => 'password',
         ]);
 
         $resp->assertStatus(422)
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonValidationErrors(['login']);
 
-        $this->assertStringContainsString('terkunci', $resp->json('errors.email.0'));
+        $this->assertStringContainsString('terkunci', $resp->json('errors.login.0'));
     }
 
     public function test_locked_account_shows_remaining_time(): void
@@ -89,17 +94,19 @@ class AuthenticationTest extends TestCase
 
         // Lock the account
         for ($i = 1; $i <= 5; $i++) {
-            $this->postJson('/api/auth/login', ['email' => 'admin@erp.local', 'password' => 'bad']);
+            $this->postJson('/api/auth/login', ['login' => 'admin@erp.local', 'password' => 'bad']);
         }
 
         $resp = $this->postJson('/api/auth/login', [
-            'email' => 'admin@erp.local',
+            'login' => 'admin@erp.local',
             'password' => 'password',
         ]);
 
-        $resp->assertStatus(422);
+        $resp->assertStatus(422)->assertJsonValidationErrors(['login']);
+        $this->assertTrue($user->fresh()->isLocked());
+        $this->assertSame(0, $user->tokens()->count());
         // Message should mention minutes remaining
-        $this->assertMatchesRegularExpression('/\d+\s*menit/', $resp->json('errors.email.0'));
+        $this->assertMatchesRegularExpression('/\d+\s*menit/', $resp->json('errors.login.0'));
     }
 
     public function test_successful_login_resets_failed_attempt_counter(): void
@@ -108,23 +115,23 @@ class AuthenticationTest extends TestCase
 
         // 4 wrong attempts
         for ($i = 1; $i < 5; $i++) {
-            $this->postJson('/api/auth/login', ['email' => 'admin@erp.local', 'password' => "bad{$i}"]);
+            $this->postJson('/api/auth/login', ['login' => 'admin@erp.local', 'password' => "bad{$i}"]);
         }
 
         // Reset with correct password
         $this->postJson('/api/auth/login', [
-            'email' => 'admin@erp.local',
+            'login' => 'admin@erp.local',
             'password' => 'password',
         ])->assertOk();
 
         // Counter should be reset — 5 more wrong attempts should NOT lock immediately
         for ($i = 1; $i < 5; $i++) {
-            $this->postJson('/api/auth/login', ['email' => 'admin@erp.local', 'password' => "bad{$i}"]);
+            $this->postJson('/api/auth/login', ['login' => 'admin@erp.local', 'password' => "bad{$i}"]);
         }
         // Still no lock on 4th try
-        $resp = $this->postJson('/api/auth/login', ['email' => 'admin@erp.local', 'password' => 'bad999']);
+        $resp = $this->postJson('/api/auth/login', ['login' => 'admin@erp.local', 'password' => 'bad999']);
         $resp->assertStatus(422);
-        $this->assertStringContainsString('tidak cocok', $resp->json('errors.email.0'));
+        $this->assertStringContainsString('tidak cocok', $resp->json('errors.login.0'));
     }
 
     public function test_login_fails_for_inactive_account(): void
@@ -133,12 +140,12 @@ class AuthenticationTest extends TestCase
         $user->forceFill(['status_akun' => 'Nonaktif'])->save();
 
         $resp = $this->postJson('/api/auth/login', [
-            'email' => 'admin@erp.local',
+            'login' => 'admin@erp.local',
             'password' => 'password',
         ]);
 
         $resp->assertStatus(422)
-            ->assertJsonValidationErrors(['email']);
+            ->assertJsonValidationErrors(['login']);
     }
 
     // ─── Session / token expiration (NFR-3) ───────────────────────────────────
@@ -169,8 +176,8 @@ class AuthenticationTest extends TestCase
         // Call logout controller directly with the token set on the user
         $user->withAccessToken($token->accessToken);
 
-        $controller = new \App\Http\Controllers\Api\AuthController();
-        $request = \Illuminate\Http\Request::create('/api/auth/logout', 'POST');
+        $controller = new AuthController;
+        $request = Request::create('/api/auth/logout', 'POST');
         $request->setUserResolver(fn () => $user);
 
         $response = $controller->logout($request);
@@ -179,7 +186,7 @@ class AuthenticationTest extends TestCase
         $this->assertEquals('Logout berhasil.', $response->getData(true)['message']);
 
         // Verify the token is deleted from the database
-        $this->assertNull(\Laravel\Sanctum\PersonalAccessToken::findToken($tokenId));
+        $this->assertNull(PersonalAccessToken::findToken($tokenId));
     }
 
     public function test_auth_me_returns_user_and_menu_actions(): void
@@ -196,6 +203,17 @@ class AuthenticationTest extends TestCase
             ->assertJsonPath('user.email', 'admin@erp.local');
     }
 
+    /**
+     * Kontrak API akun (POST/PUT /api/admin/akun-pengguna) mewajibkan
+     * `lembaga_ids` (array minimal satu lemma). Akun harus dibuat di dalam
+     * tenant yang memang punya akses — itulah basis guard tenant isolation
+     * pada controller, jadi test harus memodelkannya, bukan melewatkannya.
+     */
+    private function lemmaIds(AkunPengguna $akun): array
+    {
+        return array_values(array_filter([$akun->lembaga_id]));
+    }
+
     // ─── Admin creates account (no self-registration) ──────────────────────────
 
     public function test_sdm_can_create_new_account(): void
@@ -209,6 +227,7 @@ class AuthenticationTest extends TestCase
             'nama' => 'John Doe',
             'email' => 'john.doe@example.com',
             'role_id' => $role->id,
+            'lembaga_ids' => $this->lemmaIds($sdm),
             'status_akun' => 'Aktif',
         ]);
 
@@ -234,6 +253,7 @@ class AuthenticationTest extends TestCase
             'nama' => 'Admin Baru',
             'email' => 'admin.baru@example.com',
             'role_id' => $role->id,
+            'lembaga_ids' => $this->lemmaIds($sdm),
             'password' => 'SecurePass123!',
             'status_akun' => 'Aktif',
         ]);
@@ -256,6 +276,7 @@ class AuthenticationTest extends TestCase
             'nama' => 'Someone',
             'email' => 'admin@erp.local', // already exists
             'role_id' => $role->id,
+            'lembaga_ids' => $this->lemmaIds($sdm),
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['email']);
     }
@@ -296,6 +317,7 @@ class AuthenticationTest extends TestCase
             'nama' => 'Surveior Tanpa NIS',
             'email' => 'surveior.bads@example.com',
             'role_id' => $role->id,
+            'lembaga_ids' => $this->lemmaIds($sdm),
         ]);
 
         $resp->assertStatus(422)
@@ -314,6 +336,7 @@ class AuthenticationTest extends TestCase
             'nama' => 'Surveior Baru',
             'email' => 'surveior.baru@example.com',
             'role_id' => $role->id,
+            'lembaga_ids' => $this->lemmaIds($sdm),
             'tenaga_ahli_id' => $ta->id,
         ]);
 
@@ -344,6 +367,7 @@ class AuthenticationTest extends TestCase
             'nama' => 'Surveior Bad',
             'email' => 'surveior.bad@example.com',
             'role_id' => $role->id,
+            'lembaga_ids' => $this->lemmaIds($sdm),
             'tenaga_ahli_id' => $ta->id,
         ]);
 
@@ -361,6 +385,7 @@ class AuthenticationTest extends TestCase
             'nama' => 'Verifikator Tanpa TA',
             'email' => 'verifikator.bad@example.com',
             'role_id' => $role->id,
+            'lembaga_ids' => $this->lemmaIds($sdm),
         ]);
 
         $resp->assertStatus(422);
@@ -377,6 +402,7 @@ class AuthenticationTest extends TestCase
             'nama' => 'SDM Baru',
             'email' => 'sdm.baru@example.com',
             'role_id' => $role->id,
+            'lembaga_ids' => $this->lemmaIds($sdm),
             'tenaga_ahli_id' => null,
         ]);
 
@@ -410,6 +436,7 @@ class AuthenticationTest extends TestCase
             'nama' => $target->nama,
             'email' => $target->email,
             'role_id' => $target->role_id,
+            'lembaga_ids' => $this->lemmaIds($target),
             'status_akun' => 'Nonaktif',
         ])->assertOk()
             ->assertJsonPath('data.status_akun', 'Nonaktif');
@@ -465,6 +492,7 @@ class AuthenticationTest extends TestCase
             'password_hash' => Hash::make('password'),
             'status_akun' => 'Aktif',
             'failed_login_attempts' => 0,
+            'lembaga_id' => $sdm->lembaga_id,
             'created_at' => now(),
         ]);
 
@@ -490,6 +518,7 @@ class AuthenticationTest extends TestCase
             'nama' => $target->nama,
             'email' => $target->email,
             'role_id' => $target->role_id,
+            'lembaga_ids' => $this->lemmaIds($target),
             'unlock' => true,
         ])->assertOk();
 
@@ -508,6 +537,7 @@ class AuthenticationTest extends TestCase
             'nama' => 'Audit Test',
             'email' => 'audit.test@example.com',
             'role_id' => $role->id,
+            'lembaga_ids' => $this->lemmaIds($sdm),
         ])->assertCreated();
 
         $this->assertDatabaseHas('audit_trail', [

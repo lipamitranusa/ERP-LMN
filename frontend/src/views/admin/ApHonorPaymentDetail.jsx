@@ -199,14 +199,14 @@ export default function ApHonorPaymentDetail() {
           <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200 mb-4">Detail Pembayaran</h3>
           <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             {[
-              ["Nomor", <span className="font-mono">{data.nomor_pembayaran}</span>],
+              ["Nomor", <span key="nomor" className="font-mono">{data.nomor_pembayaran}</span>],
               ["Tanggal", formatDate(data.tanggal_pembayaran)],
               ["Metode", METODE_LABEL[data.metode] || data.metode],
               ...(data.bank_pengirim ? [["Bank Pengirim", data.bank_pengirim]] : []),
-              ...(data.nomor_rekening_tujuan ? [["No. Rekening", <span className="font-mono">{data.nomor_rekening_tujuan}</span>]] : []),
+              ...(data.nomor_rekening_tujuan ? [["No. Rekening", <span key="no-rekening" className="font-mono">{data.nomor_rekening_tujuan}</span>]] : []),
               ...(data.atas_nama ? [["Atas Nama", data.atas_nama]] : []),
               ...(data.catatan ? [["Catatan", data.catatan]] : []),
-              ...(data.url_bukti_transfer ? [["Bukti Transfer", <a href={data.url_bukti_transfer} target="_blank" rel="noopener noreferrer" className="text-blue-600 text-[13px] underline">Lihat Bukti Transfer</a>]] : []),
+              ...(data.url_bukti_transfer ? [["Bukti Transfer", <a key="bukti-transfer" href={data.url_bukti_transfer} target="_blank" rel="noopener noreferrer" className="text-blue-600 text-[13px] underline">Lihat Bukti Transfer</a>]] : []),
             ].map(([label, value]) => (
               <React.Fragment key={label}>
                 <div className="text-slate-500 dark:text-slate-400 dark:text-slate-500">{label}</div>
@@ -229,7 +229,7 @@ export default function ApHonorPaymentDetail() {
                 ["Dibuat oleh", data.dibuat_oleh || "—"],
                 ["Tgl dibuat", formatDate(data.dibuat_pada)],
                 ...(data.disetujui_oleh ? [["Disetujui oleh", data.disetujui_oleh], ["Tgl disetujui", formatDate(data.tanggal_disetujui)]] : []),
-                ...(isCancelled ? [["Dibatalkan oleh", data.dibatalkan_oleh], ["Tgl dibatalkan", formatDate(data.tanggal_dibatalkan)], ["Alasan", <span className="text-red-600">{data.alasan_batal}</span>]] : []),
+                ...(isCancelled ? [["Dibatalkan oleh", data.dibatalkan_oleh], ["Tgl dibatalkan", formatDate(data.tanggal_dibatalkan)], ["Alasan", <span key="alasan" className="text-red-600">{data.alasan_batal}</span>]] : []),
               ].map(([label, value]) => (
                 <React.Fragment key={label}>
                   <div className="text-slate-500 dark:text-slate-400 dark:text-slate-500">{label}</div>

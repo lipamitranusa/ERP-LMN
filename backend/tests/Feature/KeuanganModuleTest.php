@@ -8,8 +8,8 @@ use App\Models\Invoice;
 use App\Models\KonfigurasiPajak;
 use App\Models\Laporan;
 use App\Models\LaporanVerifikasi;
-use App\Models\Lembaga;
 use App\Models\LedgerEntry;
+use App\Models\Lembaga;
 use App\Models\Penugasan;
 use App\Models\Pks;
 use App\Models\SiklusAkreditasi;
@@ -20,9 +20,9 @@ use App\Services\Keuangan\HonorCalculator;
 use App\Services\Keuangan\LedgerService;
 use App\Services\Keuangan\ReconciliationService;
 use App\Services\Payment\InvoicePaidCalculator;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Tests\Fixtures\WorkflowFixtures;
 use Tests\TestCase;
 
 /**
@@ -39,18 +39,15 @@ use Tests\TestCase;
  */
 class KeuanganModuleTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WorkflowFixtures;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->seed(DatabaseSeeder::class);
+        $this->seedWorkflowFixtures();
 
-        // Exclude demo TA from queue
-        $demoSurveior = TenagaAhli::where('nomor_induk_surveior', 'NS-0001')->first();
-        if ($demoSurveior) {
-            $demoSurveior->forceFill(['status_penugasan_saat_ini' => 'sedang_bertugas'])->save();
-        }
+        // FR-3.7: keluarkan seluruh tenaga ahli hasil seeder dari antrean.
+        $this->excludeSeededTenagaAhliFromQueue();
     }
 
     private function actingAsAdmin(): static
@@ -63,19 +60,25 @@ class KeuanganModuleTest extends TestCase
         return $this->actingAs(AkunPengguna::where('email', 'keuangan@lembaga.local')->firstOrFail(), 'sanctum');
     }
 
-    private function actingAsVerifikator(): static
+    /**
+     * Login sebagai akun verifikator.
+     *
+     * Akun wajib diberikan eksplisit: akun yang dipakai harus akun yang
+     * tenaga_ahli-nya adalah verifikator penugasan — kalau tidak, guard
+     * `tenaga_ahli_id` pada endpoint final menolak dengan 403. Lookup
+     * `whereHas(...)->first()` tanpa ORDER BY tidak deterministik dan bisa
+     * mengembalikan akun berbeda dari yang disiapkan test.
+     */
+    private function actingAsVerifikator(AkunPengguna $akun): static
     {
-        // Verifikator login via akun tenaga ahli, bukan email fixed
-        $verifAkun = AkunPengguna::whereHas('tenagaAhli', fn($q) => $q->where('peran', 'verifikator'))->first();
-        return $this->actingAs($verifAkun, 'sanctum');
+        return $this->actingAs($akun, 'sanctum');
     }
 
     private function createSiklusLengkap(): SiklusAkreditasi
     {
-        $lembaga = Lembaga::first();
-        $faskesAkun = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')
-            ->orWhereNotNull('faskes_id')->first();
-        $faskes = $faskesAkun?->faskes;
+        $lembaga = $this->workflowLembaga();
+        $faskesAkun = AkunPengguna::where('email', 'klinik-sejahtera@faskes.local')->firstOrFail();
+        $faskes = $faskesAkun->faskes;
 
         return SiklusAkreditasi::create([
             'id' => (string) Str::uuid(),
@@ -92,7 +95,7 @@ class KeuanganModuleTest extends TestCase
         return Pks::create([
             'id' => (string) Str::uuid(),
             'siklus_id' => $siklus->id,
-            'nomor_pks' => 'PKS/TEST/' . strtoupper(Str::random(6)),
+            'nomor_pks' => 'PKS/TEST/'.strtoupper(Str::random(6)),
             'dibuat_oleh' => AkunPengguna::where('email', 'admin@erp.local')->first()->id,
             'status' => Pks::STATUS_DISETUJUI,
             'tanggal_disetujui' => now()->toDateString(),
@@ -108,7 +111,7 @@ class KeuanganModuleTest extends TestCase
             'id' => (string) Str::uuid(),
             'pks_id' => $siklus->pks?->id ?? $this->createPksDisetujui($siklus)->id,
             'siklus_id' => $siklus->id,
-            'nomor_invoice' => 'INV/TEST/' . strtoupper(Str::random(6)),
+            'nomor_invoice' => 'INV/TEST/'.strtoupper(Str::random(6)),
             'dibuat_oleh' => AkunPengguna::where('email', 'admin@erp.local')->first()->id,
             'total_tagihan' => $total,
             'status' => $status,
@@ -144,7 +147,7 @@ class KeuanganModuleTest extends TestCase
             $this->assertEquals(
                 $expectedNeto,
                 $r['nominal_neto'],
-                "INVARIANT AC-7 GAGAL untuk bruto {$bruto}: neto={$r['nominal_neto']}, bruto - PPN - PPh = " . ($bruto - $r['potongan_ppn'] - $r['potongan_pph']),
+                "INVARIANT AC-7 GAGAL untuk bruto {$bruto}: neto={$r['nominal_neto']}, bruto - PPN - PPh = ".($bruto - $r['potongan_ppn'] - $r['potongan_pph']),
             );
             $this->assertEquals(
                 round($bruto - $r['potongan_ppn'] - $r['potongan_pph'], 2),
@@ -206,6 +209,7 @@ class KeuanganModuleTest extends TestCase
         // transaksi (mendukung migrasi 11% → 12% di 2025 dst).
         KonfigurasiPajak::create([
             'id' => (string) Str::uuid(),
+            'lembaga_id' => AkunPengguna::where('email', 'admin@erp.local')->firstOrFail()->lembaga_id,
             'jenis_pajak' => KonfigurasiPajak::JENIS_PPN,
             'tarif_persen' => 12.00,
             'berlaku_sejak' => now()->addDay()->toDateString(),
@@ -388,13 +392,15 @@ class KeuanganModuleTest extends TestCase
             ->where('tipe', LedgerEntry::TIPE_AP_HONOR_SURVEIOR)->count());
     }
 
-    public function test_ac7_honor_verifikator_created_on_final_button(): void
+    public function test_ac7_honor_verifikator_created_after_rekomendasi_disetujui(): void
     {
         $siklus = $this->createSiklusLengkap();
         $this->createPksDisetujui($siklus);
         $this->createInvoice($siklus);
 
-        $verifikatorUser = AkunPengguna::whereHas('tenagaAhli', fn($q) => $q->where('peran', 'verifikator'))->first();
+        $verifikatorUser = AkunPengguna::whereHas('tenagaAhli', fn ($q) => $q->where('peran', 'verifikator'))
+            ->orderBy('akun_pengguna.id')
+            ->firstOrFail();
 
         $verifikator = TenagaAhli::create([
             'id' => (string) Str::uuid(),
@@ -455,13 +461,30 @@ class KeuanganModuleTest extends TestCase
             'nilai_sesuai' => true,
         ]);
 
-        $resp = $this->actingAsVerifikator()->postJson("/api/verifikasi/{$lv->id}/final", []);
+        // Gunakan akun yang sama persis dengan yang di-pointing ke verifikator
+        // di atas — bukan lookup ulang — supaya guard `tenaga_ahli_id` pada
+        // endpoint final selalu cocok dengan penugasan verifikasi.
+        $resp = $this->actingAsVerifikator($verifikatorUser)->postJson("/api/verifikasi/{$lv->id}/final", []);
         $resp->assertOk();
+
+        // Kontrak aplikasi: AP honor ditunda sampai rekomendator menyetujui
+        // (LedgerService::triggerHonorSetelahRekomendasi).
+        $this->assertNull(
+            LedgerEntry::where('siklus_id', $siklus->id)
+                ->where('tipe', LedgerEntry::TIPE_AP_HONOR_VERIFIKATOR)
+                ->first(),
+            'AP honor verifikator tidak boleh dibuat sebelum rekomendasi disetujui.',
+        );
+
+        $reksa = $this->makeDefaultReksa();
+        $this->actingAs($reksa, 'sanctum')
+            ->postJson("/api/rekomendasi/{$lv->id}/setujui", [])
+            ->assertOk();
 
         $entry = LedgerEntry::where('siklus_id', $siklus->id)
             ->where('tipe', LedgerEntry::TIPE_AP_HONOR_VERIFIKATOR)
             ->first();
-        $this->assertNotNull($entry, 'LedgerEntry honor Verifikator harus dibuat saat tombol Final');
+        $this->assertNotNull($entry, 'LedgerEntry honor Verifikator harus dibuat setelah rekomendasi disetujui');
         $this->assertEquals(
             (float) $entry->nominal_bruto - (float) $entry->potongan_ppn - (float) $entry->potongan_pph,
             (float) $entry->nominal_neto,
@@ -690,7 +713,7 @@ class KeuanganModuleTest extends TestCase
         $entry = $svc->catatHonorSurveior($p, 2_500_000);
         $entry->update(['status_pembayaran' => LedgerEntry::STATUS_LUNAS, 'tanggal_dibayar' => now()]);
 
-        $lembaga = Lembaga::first();
+        $lembaga = $this->workflowLembaga();
         $lembaga->update(['npwp' => '012345678901000', 'kode_kpp' => '011001']);
 
         $xml = app(BuktiPotongService::class)->toCoretaxXml(now()->year, now()->month, $lembaga);

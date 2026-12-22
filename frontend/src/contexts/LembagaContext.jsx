@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, useCallback } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { LEMBAGA_CHANGED_EVENT } from '@/utils/storage';
 
 const LembagaContext = createContext(null);
 
@@ -15,6 +16,21 @@ export function LembagaProvider({ children }) {
   const [lembagaId, setLembagaIdState] = useState(() => localStorage.getItem(LS_KEY));
   const [lembagaName, setLembagaNameState] = useState(() => localStorage.getItem(LS_NAME_KEY));
   const queryClient = useQueryClient();
+
+  // Alur login menulis lemma_id ke localStorage setelah provider ter-mount
+  // (navigasi client-side, tanpa reload). Kalau state hanya dibaca saat mount,
+  // pemilih lembaga tidak pernah muncul sampai halaman dimuat ulang.
+  useEffect(() => {
+    const sync = () => {
+      const id = localStorage.getItem(LS_KEY);
+      setLembagaIdState((prev) => (prev === id ? prev : id));
+      const nama = localStorage.getItem(LS_NAME_KEY);
+      setLembagaNameState((prev) => (prev === nama ? prev : nama));
+    };
+
+    window.addEventListener(LEMBAGA_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(LEMBAGA_CHANGED_EVENT, sync);
+  }, []);
 
   const switchLembaga = useCallback(async (newLembagaId, newName) => {
     // Panggil API DULU. Kalau request gagal, localStorage & state tidak boleh

@@ -6,7 +6,6 @@ use App\Models\BuktiPembayaran;
 use App\Models\Faskes;
 use App\Models\Invoice;
 use App\Models\JurnalUmum;
-use App\Models\SiklusAkreditasi;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -46,9 +45,7 @@ class PiutangService
 
         foreach ($activeInvoices as $inv) {
             $tagihan = (float) $inv->total_tagihan;
-            $diterima = (float) $inv->buktiPembayaran()
-                ->where('status_verifikasi', BuktiPembayaran::STATUS_DITERIMA)
-                ->sum('nominal');
+            $diterima = $inv->totalDiterima();
             $sisa = max(0, $tagihan - $diterima);
 
             $totalPiutang += $sisa;
@@ -59,8 +56,12 @@ class PiutangService
                 $countJatuhTempo++;
                 $nilaiJatuhTempo += $sisa;
             }
-            if ($inv->status === Invoice::STATUS_SEBAGIAN) $countSebagian++;
-            if ($inv->status === Invoice::STATUS_BELUM_BAYAR) $countBelumBayar++;
+            if ($inv->status === Invoice::STATUS_SEBAGIAN) {
+                $countSebagian++;
+            }
+            if ($inv->status === Invoice::STATUS_BELUM_BAYAR) {
+                $countBelumBayar++;
+            }
         }
 
         $totalLunasBulanIni = (float) Invoice::where('status', Invoice::STATUS_LUNAS)
@@ -102,11 +103,11 @@ class PiutangService
 
         foreach ($activeInvoices as $inv) {
             $tagihan = (float) $inv->total_tagihan;
-            $diterima = (float) $inv->buktiPembayaran()
-                ->where('status_verifikasi', BuktiPembayaran::STATUS_DITERIMA)
-                ->sum('nominal');
+            $diterima = $inv->totalDiterima();
             $sisa = max(0, $tagihan - $diterima);
-            if ($sisa <= 0) continue;
+            if ($sisa <= 0) {
+                continue;
+            }
 
             $daysOverdue = (int) $today->diffInDays(Carbon::parse($inv->due_date), false) * -1;
 
@@ -140,13 +141,26 @@ class PiutangService
      */
     public function perFaskes(int $limit = 20): array
     {
+        // Bukti pembayaran yang diterima dijumlahkan lebih dulu per invoice.
+        // Kalau digabung langsung ke invoice, satu invoice dengan beberapa
+        // bukti pembayaran terduplikasi sehingga total_tagihan ikut
+        // terhitung berkali-kali (ACC-24).
+        $buktiDiterima = DB::table('bukti_pembayaran')
+            ->select('invoice_id')
+            ->selectRaw('SUM(nominal) as total_diterima')
+            ->where('status_verifikasi', BuktiPembayaran::STATUS_DITERIMA)
+            ->groupBy('invoice_id');
+
         $rows = DB::table('invoice')
             ->join('siklus_akreditasi', 'siklus_akreditasi.id', '=', 'invoice.siklus_id')
             ->join('faskes', 'faskes.id', '=', 'siklus_akreditasi.faskes_id')
-            ->leftJoin('bukti_pembayaran', function ($join) {
-                $join->on('bukti_pembayaran.invoice_id', '=', 'invoice.id')
-                    ->where('bukti_pembayaran.status_verifikasi', '=', BuktiPembayaran::STATUS_DITERIMA);
-            })
+            ->leftJoinSub(
+                $buktiDiterima,
+                'bukti_diterima',
+                'bukti_diterima.invoice_id',
+                '=',
+                'invoice.id'
+            )
             ->whereIn('invoice.status', [Invoice::STATUS_BELUM_BAYAR, Invoice::STATUS_SEBAGIAN])
             ->when($lembagaId = session('lembaga_id'), function ($q) use ($lembagaId) {
                 $q->where('siklus_akreditasi.lembaga_id', $lembagaId);
@@ -160,9 +174,9 @@ class PiutangService
                 'faskes.email',
                 DB::raw('COUNT(DISTINCT invoice.id) as jumlah_invoice'),
                 DB::raw('SUM(invoice.total_tagihan) as total_tagihan'),
-                DB::raw('COALESCE(SUM(bukti_pembayaran.nominal), 0) as total_diterima'),
+                DB::raw('COALESCE(SUM(bukti_diterima.total_diterima), 0) as total_diterima'),
             ])
-            ->orderByDesc(DB::raw('SUM(invoice.total_tagihan) - COALESCE(SUM(bukti_pembayaran.nominal), 0)'))
+            ->orderByDesc(DB::raw('SUM(invoice.total_tagihan) - COALESCE(SUM(bukti_diterima.total_diterima), 0)'))
             ->limit($limit)
             ->get();
 
@@ -170,6 +184,7 @@ class PiutangService
             $row->total_tagihan = round((float) $row->total_tagihan, 2);
             $row->total_diterima = round((float) $row->total_diterima, 2);
             $row->sisa_piutang = round($row->total_tagihan - $row->total_diterima, 2);
+
             return $row;
         })->all();
     }
@@ -269,15 +284,29 @@ class PiutangService
      */
     public function statusDisplay(string $status, int $hariOverdue, float $sisa): string
     {
-        if ($status === Invoice::STATUS_LUNAS) return 'lunas';
-        if ($status === Invoice::STATUS_REFUNDED) return 'refunded';
-        if ($status === Invoice::STATUS_SUPERSEDED) return 'superseded';
-        if ($status === Invoice::STATUS_EXPIRED) return 'expired';
+        if ($status === Invoice::STATUS_LUNAS) {
+            return 'lunas';
+        }
+        if ($status === Invoice::STATUS_REFUNDED) {
+            return 'refunded';
+        }
+        if ($status === Invoice::STATUS_SUPERSEDED) {
+            return 'superseded';
+        }
+        if ($status === Invoice::STATUS_EXPIRED) {
+            return 'expired';
+        }
 
         // Piutang aktif
-        if ($hariOverdue > 0) return 'jatuh_tempo';
-        if ($status === Invoice::STATUS_SEBAGIAN) return 'parsial';
-        if ($status === Invoice::STATUS_BELUM_BAYAR) return 'belum_bayar';
+        if ($hariOverdue > 0) {
+            return 'jatuh_tempo';
+        }
+        if ($status === Invoice::STATUS_SEBAGIAN) {
+            return 'parsial';
+        }
+        if ($status === Invoice::STATUS_BELUM_BAYAR) {
+            return 'belum_bayar';
+        }
 
         return 'belum_bayar';
     }
@@ -291,9 +320,12 @@ class PiutangService
             ->where('id', $id)
             ->first();
 
-        if (! $inv) return null;
+        if (! $inv) {
+            return null;
+        }
 
         $diterima = $inv->totalDiterima();
+        $kredit = (float) $inv->totalKreditDialokasikan();
         $sisa = $inv->sisaTagihan();
         $today = Carbon::today();
         $hariOverdue = $inv->due_date
@@ -322,6 +354,7 @@ class PiutangService
             'status_display' => $this->statusDisplay($inv->status, $hariOverdue, $sisa),
             'total_tagihan' => (float) $inv->total_tagihan,
             'total_diterima' => round($diterima, 2),
+            'total_kredit' => round($kredit, 2),
             'sisa_piutang' => round($sisa, 2),
             'due_date' => $inv->due_date?->toDateString(),
             'tanggal_lunas' => $inv->tanggal_lunas?->toDateString(),

@@ -8,6 +8,8 @@ use App\Models\Invoice;
 use App\Models\SiklusAkreditasi;
 use App\Services\AttachmentService;
 use App\Services\AuditService;
+use App\Services\Keuangan\TanggalTransaksiBankService;
+use App\Services\Payment\InvoicePaidCalculator;
 use App\Services\Payment\PaymentGatewayManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,8 +29,8 @@ class InvoiceController extends Controller
     {
         $this->ensureSameLembaga($invoice);
         $invoice->load(['siklus.faskes.jenisFaskes', 'pks', 'buktiPembayaran', 'dibuatOleh', 'items']);
-        $invoice->total_diterima = $invoice->totalDiterima();
-        $invoice->sisa_tagihan = $invoice->sisaTagihan();
+        $this->tandaiPenyelesaian($invoice);
+
         return response()->json(['data' => $invoice]);
     }
 
@@ -39,10 +41,26 @@ class InvoiceController extends Controller
             ->orderByDesc('created_at')
             ->get()
             ->each(function (Invoice $inv) {
-                $inv->total_diterima = $inv->totalDiterima();
-                $inv->sisa_tagihan = $inv->sisaTagihan();
+                $this->tandaiPenyelesaian($inv);
             });
+
         return response()->json(['data' => $invoices]);
+    }
+
+    /**
+     * Tandai rincian penyelesaian invoice pada respons.
+     *
+     * Kas dan alokasi kredit pelanggan dilaporkan **terpisah** — alokasi
+     * kredit menutup piutang, tetapi bukan penerimaan kas.
+     */
+    private function tandaiPenyelesaian(Invoice $invoice): void
+    {
+        $settlement = $invoice->settlementRingkasan();
+
+        $invoice->total_diterima = (float) $settlement['kas'];
+        $invoice->total_kredit = (float) $settlement['kredit'];
+        $invoice->total_penyelesaian = (float) $settlement['total'];
+        $invoice->sisa_tagihan = (float) $settlement['sisa'];
     }
 
     public function bayarVa(Request $request, Invoice $invoice): JsonResponse
@@ -234,6 +252,7 @@ class InvoiceController extends Controller
                 'gross_amount_type' => gettype($payload['gross_amount'] ?? null),
                 'received_sig_prefix' => substr((string) $signature, 0, 12),
             ]);
+
             return response()->json(['message' => 'Invalid signature.'], 401);
         }
 
@@ -248,6 +267,7 @@ class InvoiceController extends Controller
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString(),
             ]);
+
             // Tetap return 200 agar gateway tidak mengira endpoint down
             return response()->json(['message' => 'Processed with errors.', 'data' => ['gateway' => $gateway]], 200);
         }
@@ -281,6 +301,7 @@ class InvoiceController extends Controller
                 'gross_amount_type' => gettype($payload['gross_amount'] ?? null),
                 'received_sig_prefix' => substr((string) $signature, 0, 12),
             ]);
+
             return response()->json(['message' => 'Invalid signature.'], 401);
         }
 
@@ -292,6 +313,7 @@ class InvoiceController extends Controller
                 'payload' => $payload,
                 'error' => $e->getMessage(),
             ]);
+
             return response()->json(['message' => 'Processed with errors.', 'data' => ['gateway' => 'midtrans']], 200);
         }
     }
@@ -320,6 +342,7 @@ class InvoiceController extends Controller
                 'order_id' => $orderId,
                 'note' => 'Notifikasi tanpa signature tidak bisa dikonfirmasi ke gateway — diabaikan',
             ]);
+
             return null;
         }
 
@@ -432,6 +455,7 @@ class InvoiceController extends Controller
                 'va_number_attempted' => $payload['va_numbers'][0]['va_number'] ?? null,
                 'note' => 'Invoice tidak ditemukan — kemungkinan test notification atau order_id tidak valid',
             ]);
+
             // Return 200 agar gateway (Midtrans/Xendit) tidak mengira endpoint ini down.
             // Test notification dari Midtrans Dashboard menggunakan order_id acak yang tidak
             // ada di DB kita, tapi endpoint harus tetep return 200 agar test dianggap berhasil.
@@ -447,7 +471,15 @@ class InvoiceController extends Controller
 
         $paidStatuses = ['settlement', 'capture', 'SUCCESS', 'PAID'];
         if (in_array($status, $paidStatuses) && $grossAmount > 0) {
-            DB::transaction(function () use ($invoice, $grossAmount, $status) {
+            // Waktu transaksi yang dilaporkan penyedia = tanggal transaksi bank
+            // yang terverifikasi (ADR-15). Notifikasi yang sama bisa terkirim
+            // ulang, jadi waktu ini dipakai sebagai bukti tanggal, bukan
+            // sebagai pengganti tanggal verifikasi.
+            $waktuTransaksi = $payload['settlement_time']
+                ?? $payload['transaction_time']
+                ?? null;
+
+            DB::transaction(function () use ($invoice, $grossAmount, $waktuTransaksi) {
                 // Midtrans mengirim ulang notifikasi yang sama bila respons tidak
                 // diterima — jangan buat bukti pembayaran ganda.
                 $sudahAda = BuktiPembayaran::where('invoice_id', $invoice->id)
@@ -456,7 +488,7 @@ class InvoiceController extends Controller
                     ->exists();
 
                 if (! $sudahAda) {
-                    BuktiPembayaran::create([
+                    $bukti = BuktiPembayaran::create([
                         'invoice_id' => $invoice->id,
                         'nominal' => $grossAmount,
                         'metode' => $invoice->metode_pembayaran ?? BuktiPembayaran::METODE_VA,
@@ -465,13 +497,65 @@ class InvoiceController extends Controller
                         'tanggal_submit' => now(),
                         'tanggal_verifikasi' => now(),
                     ]);
+
+                    $this->catatTanggalTransaksiGateway($invoice, $bukti, $waktuTransaksi);
                 }
 
-                app(\App\Services\Payment\InvoicePaidCalculator::class)->recalculate($invoice);
+                app(InvoicePaidCalculator::class)->recalculate($invoice);
             });
         }
 
         return response()->json(['data' => ['status' => 'processed', 'gateway' => $gateway]]);
+    }
+
+    /**
+     * Catat tanggal transaksi bank yang dilaporkan penyedia pembayaran.
+     *
+     * Bukti yang tidak bisa dibaca (tanggal di masa depan, format tak
+     * dikenal) tidak menggagalkan webhook: pembayaran tetap tercatat, dan
+     * tanggal transaksi yang tidak bisa dipercaya tidak dipakai. Jurnal
+     * settlement lalu memakai stempel verifikasi sebagai fallback, dengan
+     * sumber yang dicatat eksplisit.
+     */
+    private function catatTanggalTransaksiGateway(Invoice $invoice, BuktiPembayaran $bukti, ?string $waktu): void
+    {
+        if ($waktu === null || trim($waktu) === '') {
+            return;
+        }
+
+        $lembagaId = $invoice->siklus()->value('lembaga_id');
+        if (! $lembagaId) {
+            return;
+        }
+
+        $layanan = app(TanggalTransaksiBankService::class);
+        $tanggal = $layanan->parseTanggal($waktu);
+
+        if (! $tanggal) {
+            return;
+        }
+
+        try {
+            $layanan->catat(
+                lembagaId: (string) $lembagaId,
+                aktorId: null,
+                targetType: TanggalTransaksiBankService::TARGET_BUKTI,
+                targetId: (string) $bukti->id,
+                tanggal: $tanggal,
+                sumber: TanggalTransaksiBankService::SUMBER_GATEWAY,
+                bukti: [
+                    'waktu_penyedia' => $waktu,
+                    'gateway' => $bukti->sumber,
+                ],
+            );
+        } catch (\Throwable $e) {
+            Log::warning('invoice.webhook.tanggal_transaksi_ditolak', [
+                'invoice_id' => $invoice->id,
+                'bukti_id' => $bukti->id,
+                'waktu_penyedia' => $waktu,
+                'pesan' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**

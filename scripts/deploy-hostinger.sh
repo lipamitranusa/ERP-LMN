@@ -13,6 +13,13 @@
 #   PHP_BIN   binary PHP CLI            (default: php)
 #   COMPOSER_BIN binary composer        (default: composer)
 #   SKIP_FRONTEND_BUILD=1  lewati build frontend (pakai dist yang sudah ada)
+#   SKIP_MIGRATE=1         lewati migrasi sepenuhnya (harus disetujui terpisah)
+#   ALLOWED_PENDING_MIGRATIONS  daftar nama migrasi (dipisah koma) yang BOLEH
+#                             dieksekusi. Default kosong = tidak ada migrasi
+#                             baru yang boleh jalan.
+#   MAINTENANCE=1          nyalakan maintenance mode (write freeze) sebelum
+#                             menukar kode; `php artisan up` dijalankan manual
+#                             setelah smoke test / rollback.
 #
 # Contoh:
 #   APP_DIR=$HOME/domains/lipamitranusa.com/app \
@@ -65,6 +72,17 @@ log "APP_DIR  = $APP_DIR"
 log "WEB_ROOT = $WEB_ROOT"
 log "BRANCH  = $BRANCH"
 log "PHP     = $("$PHP_BIN" -r 'echo PHP_VERSION;')"
+
+# --- 0. Maintenance mode (opsional) ------------------------------------------
+# MAINTENANCE=1 menahan trafik selama deploy. Mode ini sengaja TIDAK dinyalakan
+# otomatis: kalau deploy gagal, situs dibiarkan dalam maintenance supaya
+# aplikasi setengah ter-deploy tidak melayani trafik (fail-closed). Operator
+# menjalankan `php artisan up` sendiri setelah smoke test atau rollback.
+if [ "${MAINTENANCE:-0}" = "1" ]; then
+    cd "$APP_DIR/backend"
+    log "Maintenance mode aktif (write freeze)"
+    "$PHP_BIN" artisan down --retry=120 || die "Gagal menyalakan maintenance mode — deploy dibatalkan."
+fi
 
 # --- 1. Ambil kode terbaru -------------------------------------------------
 cd "$APP_DIR"
@@ -176,8 +194,36 @@ ln -sfnT "$REL_STORAGE" "$WEB_ROOT/storage" 2>/dev/null || warn "Gagal membuat s
 # --- 6. Migrasi & cache -----------------------------------------------------
 cd "$APP_DIR/backend"
 
-log "Menjalankan migrasi database"
-"$PHP_BIN" artisan migrate --force
+# Hanya migrasi yang tercantum di ALLOWED_PENDING_MIGRATIONS yang boleh jalan.
+# Kosong (default) = tidak ada migrasi baru yang boleh dieksekusi. Ini menjaga
+# aturan rilis: skema produksi hanya berubah atas persetujuan eksplisit.
+if [ "${SKIP_MIGRATE:-0}" = "1" ]; then
+    log "Migrasi dilewati (SKIP_MIGRATE=1)"
+else
+    log "Memeriksa status migrasi"
+    PENDING="$("$PHP_BIN" artisan migrate:status 2>/dev/null | grep -i 'pending' | awk '{print $1}' || true)"
+    if [ -n "$PENDING" ]; then
+        ALLOWED="${ALLOWED_PENDING_MIGRATIONS:-}"
+        TERIMA=""
+        for m in $PENDING; do
+            case ",${ALLOWED}," in
+                *",${m},"*) TERIMA="$TERIMA $m" ;;
+                *) TOLAK="$TOLAK $m" ;;
+            esac
+        done
+        if [ -n "${TOLAK:-}" ]; then
+            die "Migrasi berikut belum disetujui dan TIDAK dijalankan:${TOLAK}
+Kalau migrasi itu memang disetujui, jalankan ulang dengan:
+  ALLOWED_PENDING_MIGRATIONS='<nama1,nama2>' bash scripts/deploy-hostinger.sh"
+        fi
+        log "Migrasi yang disetujui dan akan dijalankan:${TERIMA}"
+    else
+        log "Tidak ada migrasi tertunda"
+    fi
+
+    log "Menjalankan migrasi database"
+    "$PHP_BIN" artisan migrate --force
+fi
 
 log "Membersihkan cache lama & membangun cache baru"
 "$PHP_BIN" artisan optimize:clear
@@ -199,6 +245,10 @@ $(printf '\033[1;32m==> Deploy selesai\033[0m')
 Cek cepat:
   curl -sS -o /dev/null -w '%{http_code}\n' https://<domain>/up
   curl -sS -o /dev/null -w '%{http_code}\n' https://<domain>/api/auth/login
+
+Kalau MAINTENANCE=1 dipakai, lift maintenance (HANYA setelah smoke test lulus
+atau rollback selesai):
+  cd $APP_DIR/backend && $PHP_BIN artisan up
 
 Cron (hPanel -> Advanced -> Cron Jobs), jalankan tiap menit:
   cd $APP_DIR/backend && $PHP_BIN artisan schedule:run >> /dev/null 2>&1

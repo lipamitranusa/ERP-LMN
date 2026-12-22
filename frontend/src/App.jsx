@@ -7,6 +7,7 @@ import SurveiorLayout from "@/layouts/SurveiorLayout";
 import PenugasanSaya from "@/views/surveior/PenugasanSaya";
 import LaporanKendala from "@/views/surveior/LaporanKendala";
 import GantiPassword from "@/views/surveior/GantiPassword";
+import VerifikasiWorkspace from "@/views/verifikator/VerifikasiWorkspace";
 import routes from "@/routes";
 import { readJson } from "@/utils/storage";
 
@@ -69,6 +70,12 @@ const lazyComponents = {
   CashReceipt: lazy(() => import("@/views/accounting/CashReceipt")),
   CashDisbursement: lazy(() => import("@/views/accounting/CashDisbursement")),
   SettlementList: lazy(() => import("@/views/accounting/SettlementList")),
+  LaporanNeracaSaldo: lazy(() => import("@/views/accounting/LaporanNeracaSaldo")),
+  LaporanNeraca: lazy(() => import("@/views/accounting/LaporanNeraca")),
+  RekonsiliasiLaporan: lazy(() => import("@/views/accounting/RekonsiliasiLaporan")),
+  LaporanLabaRugi: lazy(() => import("@/views/accounting/LaporanLabaRugi")),
+  LaporanArusKas: lazy(() => import("@/views/accounting/LaporanArusKas")),
+  TutupBuku: lazy(() => import("@/views/accounting/TutupBuku")),
   MasterLembaga: lazy(() => import("@/views/admin/MasterLembaga")),
   MasterJenisFaskes: lazy(() => import("@/views/admin/MasterJenisFaskes")),
   MasterFaskes: lazy(() => import("@/views/admin/MasterFaskes")),
@@ -96,6 +103,42 @@ function PageLoader() {
   );
 }
 
+function AksesDitolak() {
+  return (
+    <div className="flex items-center justify-center min-h-[60vh] p-6">
+      <div className="max-w-md text-center space-y-2">
+        <p className="text-lg font-semibold text-slate-800 dark:text-white">403 — Akses ditolak</p>
+        <p className="text-sm text-slate-500">
+          Anda tidak memiliki izin untuk membuka halaman ini. Daftar izin
+          akun Anda dimuat ulang dari server.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Gerbang akses berbasis privilege (BA-ERP-06).
+ *
+ * Halaman yang dideklarasikan dengan `privilege: [modul, action]` hanya boleh
+ * dibuka bila akun punya izin tersebut — sama dengan aturannya di Sidebar.
+ * Kalau daftar izin tidak ada (belum termuat / akun tanpa izin), akses
+ * DITOLAK (fail-closed), bukan dibiarkan terbuka.
+ */
+function Terlindungi({ privilege, children }) {
+  if (!privilege) return children;
+
+  const [modul, aksi] = privilege;
+  const izin = readJson("menu_actions", []);
+  const boleh =
+    Array.isArray(izin) &&
+    izin.some((a) => a.modul === modul && a.action === aksi);
+
+  if (!boleh) return <AksesDitolak />;
+
+  return children;
+}
+
 function App() {
   const location = useLocation();
 
@@ -118,10 +161,10 @@ function App() {
     } else if (user.role === "Surveior") {
       window.location.replace("/surveior/penugasan");
     } else if (user.role === "Verifikator") {
-      window.location.replace("/surveior/penugasan");
+      window.location.replace("/surveior/verifikasi");
     } else if (user.role === "Rekomendator") {
       window.location.replace("/admin/rekomendasi");
-    } else if (user.role === "Directeur/Keuangan") {
+    } else if (user.role === "Direktur/Keuangan") {
       window.location.replace("/admin/piutang");
     } else {
       window.location.replace("/admin/dashboard");
@@ -152,7 +195,9 @@ function App() {
           path={prop.layout + prop.path}
         >
           <Suspense fallback={<PageLoader />}>
-            <LazyComponent />
+            <Terlindungi privilege={prop.privilege}>
+              <LazyComponent />
+            </Terlindungi>
           </Suspense>
         </Route>
       );
@@ -183,7 +228,9 @@ function App() {
         path={prop.layout + prop.path}
       >
         <Suspense fallback={<PageLoader />}>
-          <LazyComponent />
+          <Terlindungi privilege={prop.privilege}>
+            <LazyComponent />
+          </Terlindungi>
         </Suspense>
       </Route>
     );
@@ -220,6 +267,15 @@ function App() {
           <Switch>
             <Route exact path="/surveior" render={() => <Redirect to="/surveior/penugasan" />} />
             <Route exact path="/surveior/penugasan" component={PenugasanSaya} />
+            <Route
+              exact
+              path="/surveior/verifikasi"
+              render={() => {
+                const role = readJson("user", {}).role;
+                if (role !== "Verifikator") return <Redirect to="/surveior/penugasan" />;
+                return <VerifikasiWorkspace />;
+              }}
+            />
             <Route exact path="/surveior/kendala" component={LaporanKendala} />
             <Route exact path="/surveior/ganti-password" component={GantiPassword} />
             <Route render={() => <Redirect to="/surveior/penugasan" />} />
