@@ -51,6 +51,18 @@ export default function MasterPeriodeAkuntansi() {
   const daftar = data?.data?.bulan || [];
   const ringkasan = data?.data?.ringkasan;
 
+  // Tahun yang sudah terdaftar di master selalu ikut ditampilkan, walau sudah
+  // keluar dari rentang tahun default — daftar master tidak boleh hilang.
+  const tahunTerdaftar = data?.data?.tahun_terdaftar || [];
+  const tahunSekarang = new Date().getFullYear();
+  const tahunOptions = Array.from(
+    new Set([
+      ...Array.from({ length: 11 }, (_, i) => tahunSekarang - 5 + i),
+      ...tahunTerdaftar,
+      tahun,
+    ])
+  ).sort((a, b) => a - b);
+
   const mutate = useMutateKeys([["master-periode-akuntansi"]], {
     onSuccess: (r) => {
       setTarget(null);
@@ -59,8 +71,6 @@ export default function MasterPeriodeAkuntansi() {
     },
     onError: (e) => setPesan({ tipe: "error", teks: e.message }),
   });
-
-  const tahunOptions = Array.from({ length: 6 }, (_, i) => new Date().getFullYear() + 1 - 5 + i);
 
   function openEdit(b) {
     setTarget(b);
@@ -146,7 +156,11 @@ export default function MasterPeriodeAkuntansi() {
               value={tahun}
               onChange={e => { setTahun(parseInt(e.target.value)); setPesan(null); }}
             >
-              {tahunOptions.map(t => <option key={t} value={t}>{t}</option>)}
+              {tahunOptions.map(t => (
+                <option key={t} value={t}>
+                  {t}{tahunTerdaftar.includes(t) ? " (terdaftar)" : ""}
+                </option>
+              ))}
             </select>
           </div>
           {canTambah && (

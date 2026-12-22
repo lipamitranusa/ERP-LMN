@@ -122,6 +122,32 @@ class MasterPeriodeAkuntansiTest extends TestCase
         $this->assertSame(12, $jumlah);
     }
 
+    public function test_daftar_menampilkan_tahun_yang_sudah_terdaftar(): void
+    {
+        $this->actingAsMaster()->postJson('/api/master/periode-akuntansi', [
+            'tahun' => 2028,
+            'bulan' => 1,
+        ])->assertCreated();
+
+        $response = $this->actingAsMaster()
+            ->getJson('/api/master/periode-akuntansi?tahun=2027');
+
+        $response->assertOk();
+
+        // Tahun terdaftar harus tetap dilaporkan walau yang diminta tahun lain,
+        // supaya frontend tidak pernah menghilangkan tahun yang sudah ada di master.
+        $this->assertSame([2028], $response->json('data.tahun_terdaftar'));
+    }
+
+    public function test_daftar_tahun_terdaftar_kosong_belum_ada_master(): void
+    {
+        $response = $this->actingAsMaster()
+            ->getJson('/api/master/periode-akuntansi?tahun=2026');
+
+        $response->assertOk();
+        $this->assertSame([], $response->json('data.tahun_terdaftar'));
+    }
+
     public function test_periode_nonaktif_menolak_pencatatan_jurnal(): void
     {
         $lembagaId = $this->lemmaId();

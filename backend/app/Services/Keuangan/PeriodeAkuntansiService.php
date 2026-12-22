@@ -87,6 +87,7 @@ class PeriodeAkuntansiService
             'lembaga_id' => $lembagaId,
             'tahun' => $tahun,
             'bulan' => $bulan,
+            'tahun_terdaftar' => $this->tahunTerdaftar($lembagaId),
             'ringkasan' => [
                 'terdaftar' => count(array_filter($bulan, fn ($b) => $b['terdaftar'])),
                 'belum_terdaftar' => count(array_filter($bulan, fn ($b) => ! $b['terdaftar'])),
@@ -94,6 +95,25 @@ class PeriodeAkuntansiService
                 'tertutup' => count(array_filter($bulan, fn ($b) => $b['tertutup'])),
             ],
         ];
+    }
+
+    /**
+     * Tahun yang sudah punya baris master untuk satu lembaga.
+     *
+     * Dipakai frontend supaya tahun yang sudah terdaftar tetap bisa dipilih
+     * walau sudah keluar dari rentang tahun default yang ditampilkan.
+     *
+     * @return array<int, int>
+     */
+    public function tahunTerdaftar(string $lembagaId): array
+    {
+        return PeriodeAkuntansi::withoutGlobalScope('lembaga')
+            ->where('lembaga_id', $lembagaId)
+            ->distinct()
+            ->orderBy('tahun')
+            ->pluck('tahun')
+            ->map(fn ($t) => (int) $t)
+            ->all();
     }
 
     /**
