@@ -525,7 +525,7 @@ class SettlementJournalController extends Controller
         // tidak ada lagi daftar kode terpisah di dua tempat.
         $bankOptions = $this->akunKas->akunKasBank($lembaga?->id)
             ->where('is_aktif', true)
-            ->orderBy('kode')
+            ->sortBy('kode')
             ->values();
 
         return response()->json([
