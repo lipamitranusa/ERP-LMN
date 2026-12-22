@@ -57,7 +57,8 @@ export default function MasterPeriodeAkuntansi() {
   const tahunSekarang = new Date().getFullYear();
   const tahunOptions = Array.from(
     new Set([
-      ...Array.from({ length: 11 }, (_, i) => tahunSekarang - 5 + i),
+      // Tahun berjalan dan 5 tahun ke depan.
+      ...Array.from({ length: 6 }, (_, i) => tahunSekarang + i),
       ...tahunTerdaftar,
       tahun,
     ])
