@@ -28,6 +28,15 @@ die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 ssh_opts=(-p "$PORT" -o ConnectTimeout=20)
 scp_opts=(-P "$PORT" -o ConnectTimeout=20)
 
+# Hostinger menolak key default; pakai key khusus bila tersedia.
+if [ -z "${IDENTITY:-}" ] && [ -f "$HOME/.ssh/ams-kan-hostinger" ]; then
+    IDENTITY="$HOME/.ssh/ams-kan-hostinger"
+fi
+if [ -n "${IDENTITY:-}" ]; then
+    ssh_opts+=(-i "$IDENTITY" -o IdentitiesOnly=yes)
+    scp_opts+=(-i "$IDENTITY" -o IdentitiesOnly=yes)
+fi
+
 log "Target  : $HOST:$PORT"
 log "App dir : $APP_DIR"
 log "Web root: $WEB_ROOT"
