@@ -108,7 +108,6 @@ class LaporanEksporService
 
         $periode = match ($jenis) {
             'neraca' => (string) ($filters['tanggal'] ?? now()->toDateString()),
-            'buku-besar' => (string) ($filters['tahun'] ?? now()->year),
             default => sprintf('%s-%s', $filters['tahun'] ?? now()->year, $filters['bulan'] ?? 'semua'),
         };
 

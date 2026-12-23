@@ -132,6 +132,17 @@ class LaporanEksporTest extends TestCase
         );
     }
 
+    public function test_nama_berkas_buku_besar_mencerminkan_bulan(): void
+    {
+        $res = $this->actingAsKeuangan()->get($this->url('buku-besar', 'xlsx'));
+
+        $res->assertOk();
+        $this->assertStringContainsString(
+            'Laporan-Buku-Besar-'.now()->year.'-'.now()->month.'.xlsx',
+            (string) $res->headers->get('Content-Disposition')
+        );
+    }
+
     public function test_angka_pada_excel_sama_dengan_data_jurnal(): void
     {
         $nominal = 7_500_000;
