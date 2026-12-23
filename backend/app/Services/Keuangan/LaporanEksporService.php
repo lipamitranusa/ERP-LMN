@@ -650,6 +650,10 @@ class LaporanEksporService
     /**
      * Logo di-embed sebagai data URI — dompdf tidak boleh menarik gambar
      * lewat HTTP (route logo butuh auth).
+     *
+     * Hanya PNG & JPEG: dua format itu bisa disisipkan dompdf tanpa
+     * ekstensi GD, sedangkan GIF/WEBP/BMP butuh GD untuk dikonversi —
+     * shared hosting produksi tidak menjamin GD aktif.
      */
     private function logoDataUri(?string $path): ?string
     {
@@ -666,7 +670,7 @@ class LaporanEksporService
 
             $mime = $disk->mimeType($path) ?: 'image/png';
 
-            if (! str_starts_with($mime, 'image/')) {
+            if (! in_array($mime, ['image/png', 'image/jpeg'], true)) {
                 return null;
             }
 
