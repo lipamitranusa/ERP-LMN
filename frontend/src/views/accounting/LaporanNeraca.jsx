@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useApi } from "@/hooks/useApi";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import ExportLaporanButtons from "@/components/ExportLaporanButtons";
 import { cn } from "@/lib/utils";
 import { formatRp } from "@/lib/laporan";
 
@@ -82,6 +83,12 @@ export default function LaporanNeraca() {
             />
           </div>
           <Button onClick={() => setTanggalAktif(tanggal)}>Tampilkan</Button>
+          <ExportLaporanButtons
+            jenis="neraca"
+            params={{ tanggal: tanggalAktif }}
+            disabled={isLoading}
+            className="ml-auto"
+          />
         </div>
       </Card>
 

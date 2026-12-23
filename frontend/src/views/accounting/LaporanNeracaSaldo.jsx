@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useApi } from "@/hooks/useApi";
 import { Card } from "@/components/ui/card";
+import ExportLaporanButtons from "@/components/ExportLaporanButtons";
 import { cn } from "@/lib/utils";
 import LaporanPeriodeFilter from "./LaporanPeriodeFilter";
 import PeriodeTutupBanner from "./PeriodeTutupBanner";
@@ -64,6 +65,13 @@ export default function LaporanNeracaSaldo() {
         onChange={setFilter}
         onTerapkan={refetch}
         loading={isLoading}
+        extra={
+          <ExportLaporanButtons
+            jenis="neraca-saldo"
+            params={{ tahun: filter.tahun, bulan: filter.bulan }}
+            disabled={isLoading}
+          />
+        }
       />
 
       <PeriodeTutupBanner periode={laporan?.periode} />

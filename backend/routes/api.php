@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\JenisFaskesController;
 use App\Http\Controllers\Api\KonfigurasiPajakController;
 use App\Http\Controllers\Api\KonfigurasiPenugasanController;
+use App\Http\Controllers\Api\LaporanEksporController;
 use App\Http\Controllers\Api\LaporanKendalaController;
 use App\Http\Controllers\Api\LaporanKeuanganController;
 use App\Http\Controllers\Api\LedgerJournalController;
@@ -848,6 +849,10 @@ Route::prefix('keuangan')->middleware(['auth:sanctum', 'lembaga'])->group(functi
         ->get('/laporan/arus-kas', [LaporanKeuanganController::class, 'arusKas']);
     Route::middleware('privilege:Ledger/Keuangan,Lihat')
         ->get('/laporan/rekonsiliasi', [LaporanKeuanganController::class, 'rekonsiliasi']);
+
+    // Ekspor laporan keuangan (PDF / Excel) — read-only, angka sama dengan layar.
+    Route::middleware('privilege:Ledger/Keuangan,Ekspor')
+        ->get('/laporan/{jenis}/export', [LaporanEksporController::class, 'export']);
 
     // Tutup buku — pembekuan angka per periode
     Route::middleware('privilege:Ledger/Keuangan,Lihat')

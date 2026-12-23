@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
+import ExportLaporanButtons from "@/components/ExportLaporanButtons";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -230,6 +231,12 @@ export default function AccountingJurnal() {
               {BULAN.map((b, i) => <option key={i+1} value={String(i+1).padStart(2,"0")}>{b}</option>)}
             </select>
           </div>
+          <ExportLaporanButtons
+            jenis="jurnal-umum"
+            params={{ tahun: filter.tahun, bulan: filter.bulan }}
+            disabled={loading}
+            className="ml-auto"
+          />
         </div>
       </Card>
 

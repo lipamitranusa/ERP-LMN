@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useApi } from "@/hooks/useApi";
 import { Card } from "@/components/ui/card";
+import ExportLaporanButtons from "@/components/ExportLaporanButtons";
 import { cn } from "@/lib/utils";
 import LaporanPeriodeFilter from "./LaporanPeriodeFilter";
 import PeriodeTutupBanner from "./PeriodeTutupBanner";
@@ -26,7 +27,19 @@ export default function LaporanLabaRugi() {
         </p>
       </div>
 
-      <LaporanPeriodeFilter filter={filter} onChange={setFilter} onTerapkan={refetch} loading={isLoading} />
+      <LaporanPeriodeFilter
+        filter={filter}
+        onChange={setFilter}
+        onTerapkan={refetch}
+        loading={isLoading}
+        extra={
+          <ExportLaporanButtons
+            jenis="laba-rugi"
+            params={{ tahun: filter.tahun, bulan: filter.bulan }}
+            disabled={isLoading}
+          />
+        }
+      />
 
       <PeriodeTutupBanner periode={laporan?.periode} />
 

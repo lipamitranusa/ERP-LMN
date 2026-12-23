@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useApi } from "@/hooks/useApi";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import ExportLaporanButtons from "@/components/ExportLaporanButtons";
 import { cn } from "@/lib/utils";
 import PeriodeTutupBanner from "./PeriodeTutupBanner";
 
@@ -115,6 +116,12 @@ export default function AccountingBukuBesar() {
             </select>
           </div>
           <Button>Tampilkan</Button>
+          <ExportLaporanButtons
+            jenis="buku-besar"
+            params={{ tahun: filter.tahun, bulan: filter.bulan, coa_id: selectedAkun?.id }}
+            disabled={loading}
+            className="ml-auto"
+          />
         </div>
       </Card>
 

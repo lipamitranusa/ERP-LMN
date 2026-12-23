@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useApi } from "@/hooks/useApi";
 import { Card } from "@/components/ui/card";
+import ExportLaporanButtons from "@/components/ExportLaporanButtons";
 import { cn } from "@/lib/utils";
 import { formatRp, periodeLabel } from "@/lib/laporan";
 import LaporanPeriodeFilter from "./LaporanPeriodeFilter";
@@ -38,6 +39,13 @@ export default function RekonsiliasiLaporan() {
         onChange={setFilter}
         onTerapkan={() => setTerpakai(filter)}
         loading={isLoading}
+        extra={
+          <ExportLaporanButtons
+            jenis="rekonsiliasi"
+            params={{ tahun: terpakai.tahun, bulan: terpakai.bulan }}
+            disabled={isLoading}
+          />
+        }
       />
 
       {isLoading ? (
